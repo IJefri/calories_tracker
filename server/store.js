@@ -16,6 +16,7 @@
  *   ct:search:<запит>    string  FoodItem[] — кеш публічного пошуку (Сільпо, Zakaz.ua, OFF), TTL 1 доба
  *   ct:ean:<штрихкод>    string  FoodItem[] (0 або 1) — кеш пошуку за штрихкодом, TTL 30 діб (не знайдено — доба)
  *   ct:foodmix:<дата>    string  FoodBreakdown — що дає найбільше калорій за 28 днів до дати, TTL 1 доба
+ *   ct:dish:<запит>      string  Dish — страва закладу, знайдена ШІ (server/dish.js), TTL 30 діб чи доба
  *   ct:ai:count:<дата>   string  скільки разів сьогодні викликали Gemini (денний ліміт), TTL 2 доби
  *
  * Один hash на день: знімок дня читається одним HGETALL,
@@ -56,6 +57,8 @@ export const KEYS = {
   ean: (ean) => `ct:ean:v4:${ean}`,
   /** @param {string} date */
   foodMix: (date) => `ct:foodmix:${date}`,
+  /** @param {string} query */
+  dish: (query) => `ct:dish:v1:${query}`,
   /** @param {string} date */
   aiCount: (date) => `ct:ai:count:${date}`,
 }

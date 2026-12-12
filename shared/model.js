@@ -37,11 +37,11 @@
 /**
  * Звідки страва: `own` — створена вручну; з публічних каталогів: `silpo` — Сільпо,
  * `novus` — Novus, `zakaz` — Auchan (через Zakaz.ua), `off` — Open Food Facts.
- * @typedef {'own' | 'off' | 'silpo' | 'novus' | 'zakaz' | 'varus' | 'basic'} FoodSource
+ * @typedef {'own' | 'off' | 'silpo' | 'novus' | 'zakaz' | 'varus' | 'basic' | 'ai'} FoodSource
  */
 
 /** Страви з публічних каталогів (мають `offCode`). @type {readonly FoodSource[]} */
-export const CATALOG_SOURCES = ['off', 'silpo', 'novus', 'zakaz', 'varus', 'basic']
+export const CATALOG_SOURCES = ['off', 'silpo', 'novus', 'zakaz', 'varus', 'basic', 'ai']
 
 /**
  * Страва/продукт у «Моїх стравах» (ct:foods у Redis). Фото не зберігаємо.

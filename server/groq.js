@@ -9,6 +9,8 @@ const API = 'https://api.groq.com/openai/v1'
 const SPEECH_MODEL = 'whisper-large-v3'
 export const GROQ_TEXT_MODEL = 'openai/gpt-oss-120b'
 export const GROQ_VISION_MODEL = 'qwen/qwen3.8-27b'
+/** Модель із вбудованим пошуком в інтернеті (console.groq.com/docs/tool-use/built-in-tools/browser-search). */
+const SEARCH_MODEL = 'openai/gpt-oss-120b'
 
 export const groqConfigured = () => Boolean(process.env.GROQ_API_KEY)
 
@@ -90,4 +92,35 @@ export async function groqJson({ system, content, schema, model, reasoning, maxT
     console.error('groq bad response', JSON.stringify(out)?.slice(0, 300))
     throw new HttpError(502, 'ai_bad_response')
   }
+}
+
+/**
+ * Відповідь із пошуком в інтернеті. Зі структурованою відповіддю пошук несумісний, тож повертаємо текст.
+ * @param {{ system: string, content: string, signal?: AbortSignal, fetchImpl?: typeof fetch }} opts
+ * @returns {Promise<string>}
+ */
+export async function groqSearch({ system, content, signal, fetchImpl = fetch }) {
+  const out = await call(
+    '/chat/completions',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: SEARCH_MODEL,
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content },
+        ],
+        tools: [{ type: 'browser_search' }],
+        tool_choice: 'required',
+        reasoning_effort: 'low',
+        max_completion_tokens: 2048,
+        temperature: 0.2,
+      }),
+      ...(signal ? { signal } : {}),
+    },
+    fetchImpl,
+  )
+  const text = out?.choices?.[0]?.message?.content
+  return typeof text === 'string' ? text : ''
 }

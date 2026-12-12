@@ -30,6 +30,7 @@ const SOURCE_LABELS: Record<FoodSource, string> = {
   varus: 'Varus',
   zakaz: 'Zakaz.ua',
   off: 'Open Food Facts',
+  ai: 'Знайшов ШІ',
 }
 
 /**

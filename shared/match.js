@@ -111,7 +111,7 @@ export function suspicious(p) {
 }
 
 /** За рівної відповідності назві. @type {Record<string, number>} */
-const SOURCE_BONUS = { own: 1, basic: 0.6, silpo: 0.3, novus: 0.25, varus: 0.15, zakaz: 0.1, off: -1 }
+const SOURCE_BONUS = { own: 1, ai: 0.2, basic: 0.6, silpo: 0.3, novus: 0.25, varus: 0.15, zakaz: 0.1, off: -1 }
 
 /** @param {string} s */
 const percentOf = (s) => /(\d+(?:\.\d+)?)\s*%/.exec(lower(s))?.[1]

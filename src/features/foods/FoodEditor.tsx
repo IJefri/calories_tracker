@@ -16,6 +16,7 @@ const SOURCE_LABELS: Record<FoodSource, string> = {
   off: 'З Open Food Facts',
   varus: 'З каталогу Varus',
   basic: 'З довідника простих продуктів',
+  ai: 'Знайдено ШІ — перевірте цифри',
 }
 
 /** Число в поле — з комою, як усюди в застосунку («12,6»). */

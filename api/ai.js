@@ -7,15 +7,18 @@
  *      запис голосу («гречка 150 грам, два яйця») → список продуктів із кількістю.
  * POST /api/ai { action: 'shot', images, mimeType }   → { shot: { items }, left }
  *      скріншоти кошика чи товару, фото з галереї (до 4) → список продуктів.
+ * POST /api/ai { action: 'dish', query }              → { item, via, sourceUrl, left? }
+ *      страва закладу чи товар, якого немає в каталогах: шукає в інтернеті (server/dish.js).
  *
  * Сайт відкритий без входу, тож виклики Gemini обмежені за добу (AI_DAILY_LIMIT, рахується
  * за датою сервера): це захищає кредит в AI Studio.
  */
+import { lookupDish } from '../server/dish.js'
 import { geminiConfigured, geminiJson } from '../server/gemini.js'
 import { GROQ_TEXT_MODEL, GROQ_VISION_MODEL, groqConfigured, groqJson, groqTranscribe } from '../server/groq.js'
 import { HttpError, handler, readJson, send } from '../server/http.js'
 import { KEYS, parseStored, redis } from '../server/store.js'
-import { LIMITS } from '../shared/model.js'
+import { LIMITS, normalizeQuery } from '../shared/model.js'
 import { round1 } from '../shared/nutrition.js'
 import { obj, str } from '../shared/validate.js'
 
@@ -32,6 +35,10 @@ import { obj, str } from '../shared/validate.js'
  *
  * query — запит для пошуку товару в каталогах, коли на фото сама упаковка без таблиці.
  */
+
+/** Знайдене в інтернеті тримаємо місяць, оцінку з пам'яті чи «не знайшов» — добу. */
+const DISH_TTL_SEC = 30 * 24 * 60 * 60
+const DISH_SHORT_TTL_SEC = 24 * 60 * 60
 
 const DAILY_LIMIT = Math.max(1, Number(process.env.AI_DAILY_LIMIT) || 100)
 const TTL_SEC = 2 * 24 * 60 * 60
@@ -144,6 +151,7 @@ const VOICE_SCHEMA = {
           name: { type: 'string', description: 'коротка назва українською, зі станом приготування' },
           query: { type: 'string', description: '1–4 слова для пошуку: вид продукту, марка, смак' },
           branded: { type: 'boolean', description: 'чи названо торгову марку' },
+          place: { type: 'string', description: 'заклад чи мережа, звідки їжа; або порожньо' },
           amount: { type: 'string', description: 'кількість, як сказано: «150 г», «2 штуки», «склянка»' },
           amount_said: { type: 'boolean', description: 'чи людина назвала кількість' },
           grams: { type: 'number', description: 'загальна маса в грамах (мл як г)' },
@@ -152,7 +160,7 @@ const VOICE_SCHEMA = {
           fat_100g: { type: 'number' },
           carbs_100g: { type: 'number' },
         },
-        required: ['name', 'query', 'branded', 'amount', 'amount_said', 'grams', 'kcal_100g', 'protein_100g', 'fat_100g', 'carbs_100g'],
+        required: ['name', 'query', 'branded', 'place', 'amount', 'amount_said', 'grams', 'kcal_100g', 'protein_100g', 'fat_100g', 'carbs_100g'],
       },
     },
   },
@@ -165,6 +173,7 @@ heard — дослівно, що сказано. items — кожен проду
 - name: коротка назва українською, зі станом приготування («Гречка варена», «Яйце куряче», «Йогурт Галичина персик»);
 - query: 1–4 слова для пошуку в магазині (вид продукту, марка, смак);
 - branded: true, якщо названо торгову марку;
+- place: назва закладу чи мережі, якщо їжа звідти (McDonald’s, KFC, Сінабон, Aroma Kava, піцерія тощо), інакше порожньо; тоді name — позиція з меню («Булочка Сінабон шоколадна»);
 - grams: загальна маса; штуки, склянки, ложки переведи в грами за типовими значеннями (яйце 55 г, склянка 250 г, ст. ложка олії 17 г);
 - amount і amount_said: якщо кількість не названо — візьми типову порцію й постав amount_said: false;
 - калорії й БЖВ: типові значення на 100 г саме в тому вигляді, в якому це їдять (крупи й макарони без уточнення — варені).
@@ -181,6 +190,7 @@ function sanitizeItem(entry) {
       name,
       query: str(i.query, LIMITS.searchQuery.max) || str(name, LIMITS.searchQuery.max),
       branded: i.branded === true,
+      place: str(i.place, 40),
       amount: str(i.amount, 40),
       amountSaid: i.amount_said === true,
       grams: grams >= LIMITS.grams.min ? grams : 100,
@@ -308,8 +318,20 @@ export default handler(['GET', 'POST'], async (req, res) => {
   }
 
   const body = readJson(req)
-  if (body.action !== 'label' && body.action !== 'voice' && body.action !== 'shot') throw new HttpError(400, 'unknown_action')
+  const ACTIONS = ['label', 'voice', 'shot', 'dish']
+  if (!ACTIONS.includes(String(body.action))) throw new HttpError(400, 'unknown_action')
   if (!configured) throw new HttpError(503, 'ai_not_configured')
+  if (body.action === 'dish') {
+    const dishQuery = normalizeQuery(str(body.query, LIMITS.searchQuery.max))
+    if (dishQuery.length < LIMITS.searchQuery.min) throw new HttpError(400, 'query_too_short')
+    const key = KEYS.dish(dishQuery)
+    const cached = parseStored(await r.get(key))
+    if (cached) return send(res, 200, obj(cached))
+    const left = await takeCall(r)
+    const dish = await lookupDish(dishQuery)
+    await r.set(key, dish, { ex: dish.item && dish.via === 'web' ? DISH_TTL_SEC : DISH_SHORT_TTL_SEC })
+    return send(res, 200, { ...dish, left })
+  }
   if (body.action === 'voice') {
     const audio = audioOf(body)
     const left = await takeCall(r)
