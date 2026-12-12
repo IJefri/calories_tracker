@@ -57,7 +57,7 @@ export function labelError(err: unknown): string {
   if (err instanceof NetworkError) return 'Немає зв’язку з сервером або він довго не відповідав — спробуй ще раз.'
   if (err instanceof ApiError) {
     if (err.message === 'ai_daily_limit') return 'Ліміт запитів до AI на сьогодні вичерпано — введи вручну.'
-    if (err.message === 'ai_rate_limited') return 'Google тимчасово обмежив запити — спробуй за хвилину.'
+    if (err.message === 'ai_rate_limited') return 'Безкоштовний ліміт Google вичерпано — спробуй за хвилину, а якщо не вийде, після 10:00.'
     if (err.message === 'ai_not_configured') return 'AI не налаштовано на сервері: немає GEMINI_API_KEY (додай у Vercel і передеплой).'
     if (err.message === 'image_too_large') return 'Фото завелике — спробуй ще раз.'
     if (err.message === 'ai_unavailable') return `Google не відповів на запит (ai_unavailable, ${err.status}) — подробиці в логах Vercel.`

@@ -9,8 +9,12 @@ const API_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions'
 const API_REVISION = '2026-05-20'
 /** Стабільна Flash-модель (aistudio.google.com/docs/models); замінити — змінною GEMINI_MODEL. */
 export const DEFAULT_MODEL = 'gemini-3.8-flash'
-/** Коли основна перевантажена (503) або мовчить. */
-const FALLBACK_MODEL = 'gemini-3.6-flash'
+/**
+ * Запасні моделі по черзі: коли попередня вичерпала ліміт, перевантажена чи мовчить.
+ * У безкоштовному тарифі ліміт на кожну модель свій (aistudio.google.com/rate-limit),
+ * тож ланцюжок дає більше запитів на день; легка Flash-Lite — остання, з найбільшим лімітом.
+ */
+const FALLBACK_MODELS = ['gemini-3.6-flash', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite']
 const TIMEOUT_MS = 52_000
 /** Скільки чекаємо першу модель, перш ніж спробувати запасну. */
 const FIRST_TRY_MS = 30_000
@@ -59,11 +63,13 @@ export async function geminiJson({ system, input, schema, maxOutputTokens = 4096
   let res
   // один строк на всі спроби — щоб разом вкластися в ліміт функції
   const deadline = Date.now() + TIMEOUT_MS
-  const models = [...new Set([first ?? geminiModel(), first ? geminiModel() : FALLBACK_MODEL])]
+  const models = [...new Set([first ?? geminiModel(), geminiModel(), ...FALLBACK_MODELS])]
+  let limited = false // хоч одна модель відмовила через ліміт
+  const failed = () => new HttpError(limited ? 429 : 502, limited ? 'ai_rate_limited' : 'ai_unavailable')
   for (const [i, model] of models.entries()) {
     const last = i === models.length - 1
     const left = Math.max(1, deadline - Date.now())
-    const signal = AbortSignal.timeout(last ? left : Math.min(left, FIRST_TRY_MS))
+    const signal = AbortSignal.timeout(i === 0 ? Math.min(left, FIRST_TRY_MS) : left)
     try {
       res = await fetchImpl(API_URL, {
         method: 'POST',
@@ -81,15 +87,15 @@ export async function geminiJson({ system, input, schema, maxOutputTokens = 4096
     } catch (err) {
       console.error('gemini fetch failed', model, err instanceof Error ? `${err.name}: ${err.message}` : err)
       if (!last) continue
-      throw new HttpError(502, 'ai_unavailable')
+      throw failed()
     }
     if (res.ok) break
     // у лог — статус і початок відповіді Google (без ключа й без даних запиту): видно в логах Vercel
     console.error('gemini error', res.status, model, (await res.text().catch(() => '')).slice(0, 500))
-    // модель перевантажена чи недоступна: пробуємо запасну
-    if ((res.status === 503 || res.status === 404) && !last) continue
-    if (res.status === 429) throw new HttpError(429, 'ai_rate_limited')
-    throw new HttpError(502, 'ai_unavailable')
+    if (res.status === 429) limited = true
+    // ліміт, перевантаження чи модель не прийняла запит: пробуємо наступну
+    if (!last) continue
+    throw failed()
   }
   const data = await res.json().catch(() => null)
   const text = interactionText(data)
