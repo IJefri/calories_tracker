@@ -1,4 +1,4 @@
-import { Camera, ChevronRight, History, LoaderCircle, Mic, PencilLine, RotateCcw, ScanBarcode, Search, X } from 'lucide-react'
+import { Camera, ChevronRight, History, Images, LoaderCircle,Mic, PencilLine, RotateCcw, ScanBarcode, Search, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { LIMITS, type FoodItem } from '@shared/model.js'
 import { Button } from '@/components/ui/Button'
@@ -10,6 +10,7 @@ import { cn } from '@/lib/cn'
 import { useUiStore } from '@/store/ui'
 import { FoodRow } from './FoodRow'
 import { LabelPhotoButton } from './LabelPhoto'
+import { GalleryPicker } from './ShotStep'
 
 interface SearchStepProps {
   query: string
@@ -22,6 +23,8 @@ interface SearchStepProps {
   onYesterday: () => void
   /** Продиктувати кілька продуктів голосом */
   onVoice: () => void
+  /** Скріншоти кошика чи товару, фото з галереї */
+  onShots: (files: File[]) => void
 }
 
 type Sort = 'recent' | 'frequent' | 'all'
@@ -33,7 +36,7 @@ const SORTS: { value: Sort; label: string }[] = [
 /** Скільки страв показувати в «Нещодавні» / «Часті». */
 const TOP = 15
 
-export function SearchStep({ query, onQuery, onPick, onManual, onScan, onPhoto, onYesterday, onVoice }: SearchStepProps) {
+export function SearchStep({ query, onQuery, onPick, onManual, onScan, onPhoto, onYesterday, onVoice, onShots }: SearchStepProps) {
   const foods = useFoods()
   const foodsLoaded = useDataStore((s) => s.foodsLoaded)
   const usage = useDataStore((s) => s.foodUsage)
@@ -111,6 +114,22 @@ export function SearchStep({ query, onQuery, onPick, onManual, onScan, onPhoto, 
           </span>
           <ChevronRight className="size-4 shrink-0 text-primary" />
         </button>
+      )}
+
+      {!query && (
+        <GalleryPicker
+          onFiles={onShots}
+          className="mb-2 flex items-center gap-3 rounded-2xl border border-primary/25 bg-primary/10 px-3 py-2.5 text-left transition-colors active:bg-primary/20"
+        >
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/20 text-primary">
+            <Images className="size-5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-bold">З галереї</span>
+            <span className="block text-xs text-muted">Скріншот кошика чи товару із Сільпо, фото · до 4</span>
+          </span>
+          <ChevronRight className="size-4 shrink-0 text-primary" />
+        </GalleryPicker>
       )}
 
       {/* Швидкий шлях: повторити вчорашнє (ховаємо, коли щось шукають) */}

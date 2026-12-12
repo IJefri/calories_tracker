@@ -22,6 +22,12 @@ export interface VoiceReading {
   items: VoiceItem[]
 }
 
+/** Продукт зі скріншота чи фото з галереї. */
+export interface ShotItem extends VoiceItem {
+  /** харчова цінність прочитана із самого зображення, а не оцінена */
+  fromScreen: boolean
+}
+
 export interface LabelReading {
   found: boolean
   name: string
@@ -196,6 +202,13 @@ export const api = {
   /** Фото етикетки → назва, КБЖВ на 100 г, вага упаковки (Gemini). image — base64 без префікса. */
   readLabel: (image: string, mimeType: string, signal?: AbortSignal) =>
     request<{ label: LabelReading; left: number }>('POST', '/api/ai', { action: 'label', image, mimeType }, {
+      ...(signal ? { signal } : {}),
+      timeoutMs: 60_000,
+    }),
+
+  /** Скріншоти чи фото з галереї → список продуктів (Gemini). images — base64 JPEG без префікса. */
+  readShot: (images: string[], signal?: AbortSignal) =>
+    request<{ shot: { items: ShotItem[] }; left: number }>('POST', '/api/ai', { action: 'shot', images, mimeType: 'image/jpeg' }, {
       ...(signal ? { signal } : {}),
       timeoutMs: 60_000,
     }),

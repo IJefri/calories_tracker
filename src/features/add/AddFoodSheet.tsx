@@ -11,6 +11,7 @@ import { LabelStep } from './LabelPhoto'
 import { MatchStep } from './MatchStep'
 import { PortionStep } from './PortionStep'
 import { ScanStep } from './ScanStep'
+import { ShotStep } from './ShotStep'
 import { SearchStep } from './SearchStep'
 import { VoiceStep } from './VoiceStep'
 import { YesterdayStep } from './YesterdayStep'
@@ -25,6 +26,7 @@ type Step =
   | { type: 'match'; label: LabelReading }
   | { type: 'yesterday' }
   | { type: 'voice' }
+  | { type: 'shot'; files: File[] }
 
 const MEAL_OPTIONS = MEAL_TYPES.map((m) => ({ value: m, label: MEAL_LABELS[m] }))
 
@@ -100,6 +102,7 @@ export function AddFoodSheet({ initialMeal, onDone }: { initialMeal: MealType; o
               onPhoto={(file) => go({ type: 'label', file })}
               onYesterday={() => go({ type: 'yesterday' })}
               onVoice={() => go({ type: 'voice' })}
+              onShots={(files) => go({ type: 'shot', files })}
             />
           )}
           {step.type === 'portion' && (
@@ -146,6 +149,7 @@ export function AddFoodSheet({ initialMeal, onDone }: { initialMeal: MealType; o
           )}
           {step.type === 'yesterday' && <YesterdayStep meal={meal} onDone={onDone} />}
           {step.type === 'voice' && <VoiceStep meal={meal} onDone={onDone} />}
+          {step.type === 'shot' && <ShotStep files={step.files} meal={meal} onDone={onDone} />}
         </motion.div>
       </AnimatePresence>
     </div>

@@ -62,9 +62,9 @@ export function labelError(err: unknown): string {
     if (err.message === 'image_too_large') return 'Фото завелике — спробуй ще раз.'
     if (err.message === 'ai_unavailable') return `Google не відповів на запит (ai_unavailable, ${err.status}) — подробиці в логах Vercel.`
     if (err.message === 'ai_bad_response') return 'Gemini відповів не так, як очікувалось (ai_bad_response) — спробуй ще раз.'
-    return `Не вдалося прочитати етикетку (${err.message}, ${err.status}).`
+    return `Не вдалося прочитати фото (${err.message}, ${err.status}).`
   }
-  return `Не вдалося прочитати етикетку (${err instanceof Error ? err.message : 'unknown'}).`
+  return `Не вдалося прочитати фото (${err instanceof Error ? err.message : 'unknown'}).`
 }
 
 let configured: Promise<boolean> | null = null
