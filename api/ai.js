@@ -126,6 +126,7 @@ function imageOf(body) {
 }
 
 const MAX_VOICE_ITEMS = 12
+const VOICE_MODEL = 'gemini-3.5-flash-lite'
 const AUDIO_TYPES = ['audio/wav']
 
 const VOICE_SCHEMA = {
@@ -224,6 +225,8 @@ export default handler(['GET', 'POST'], async (req, res) => {
       ],
       schema: VOICE_SCHEMA,
       maxOutputTokens: 4096,
+      // полегшена модель: для короткого запису відповідає помітно швидше
+      model: VOICE_MODEL,
     })
     return send(res, 200, { voice: sanitizeVoice(raw), left })
   }
