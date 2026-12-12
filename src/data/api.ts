@@ -188,7 +188,8 @@ export const api = {
 
   /** Публічний пошук (Сільпо → Zakaz.ua → Open Food Facts) через наш сервер: лише продукти з калоріями, кеш. */
   search: (query: string, signal?: AbortSignal) =>
-    request<{ results: FoodItem[] }>('GET', `/api/search?q=${q(query)}`, undefined, {
+    // v — щоб після зміни пошуку браузер не віддавав годину стару відповідь зі свого кешу
+    request<{ results: FoodItem[] }>('GET', `/api/search?v=2&q=${q(query)}`, undefined, {
       ...(signal ? { signal } : {}),
       cache: 'default',
     }),
