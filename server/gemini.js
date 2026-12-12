@@ -9,6 +9,8 @@ const API_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions'
 const API_REVISION = '2026-05-20'
 /** Стабільна Flash-модель (aistudio.google.com/docs/models); замінити — змінною GEMINI_MODEL. */
 export const DEFAULT_MODEL = 'gemini-3.8-flash'
+/** Коли основна відповідає 503 (перевантажена). */
+const FALLBACK_MODEL = 'gemini-3.6-flash'
 const TIMEOUT_MS = 50_000
 
 export const geminiConfigured = () => Boolean(process.env.GEMINI_API_KEY)
@@ -51,29 +53,35 @@ export function interactionText(data) {
 export async function geminiJson({ system, input, schema, maxOutputTokens = 4096, fetchImpl = fetch }) {
   const key = process.env.GEMINI_API_KEY
   if (!key) throw new HttpError(503, 'ai_not_configured')
-  /** @type {Response} */
+  /** @type {any} */
   let res
-  try {
-    res = await fetchImpl(API_URL, {
-      method: 'POST',
-      headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json', 'Api-Revision': API_REVISION },
-      body: JSON.stringify({
-        model: geminiModel(),
-        input,
-        system_instruction: system,
-        generation_config: { max_output_tokens: maxOutputTokens, thinking_level: 'low' },
-        response_format: { type: 'text', mime_type: 'application/json', schema },
-        store: false,
-      }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    })
-  } catch (err) {
-    console.error('gemini fetch failed', err instanceof Error ? `${err.name}: ${err.message}` : err)
-    throw new HttpError(502, 'ai_unavailable')
-  }
-  if (!res.ok) {
+  // один строк на всі спроби — щоб разом вкластися в ліміт функції
+  const signal = AbortSignal.timeout(TIMEOUT_MS)
+  const models = [...new Set([geminiModel(), FALLBACK_MODEL])]
+  for (const [i, model] of models.entries()) {
+    try {
+      res = await fetchImpl(API_URL, {
+        method: 'POST',
+        headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json', 'Api-Revision': API_REVISION },
+        body: JSON.stringify({
+          model,
+          input,
+          system_instruction: system,
+          generation_config: { max_output_tokens: maxOutputTokens, thinking_level: 'low' },
+          response_format: { type: 'text', mime_type: 'application/json', schema },
+          store: false,
+        }),
+        signal,
+      })
+    } catch (err) {
+      console.error('gemini fetch failed', model, err instanceof Error ? `${err.name}: ${err.message}` : err)
+      throw new HttpError(502, 'ai_unavailable')
+    }
+    if (res.ok) break
     // у лог — статус і початок відповіді Google (без ключа й без даних запиту): видно в логах Vercel
-    console.error('gemini error', res.status, geminiModel(), (await res.text().catch(() => '')).slice(0, 500))
+    console.error('gemini error', res.status, model, (await res.text().catch(() => '')).slice(0, 500))
+    // 503 — модель перевантажена: пробуємо запасну
+    if (res.status === 503 && i < models.length - 1) continue
     if (res.status === 429) throw new HttpError(429, 'ai_rate_limited')
     throw new HttpError(502, 'ai_unavailable')
   }
