@@ -6,7 +6,7 @@ import { filterFoods } from '@/data/search'
 import { useDataStore } from '@/data/store'
 import { MAX_SHOTS, compressPhoto, labelError } from '@/lib/labelPhoto'
 import { ReviewList } from './ReviewList'
-import { findProducts, gap, stem, toOption, words, type Option, type Row } from './review'
+import { findProducts, gap, root, toOption, words, type Option, type Row } from './review'
 
 /** Вибір із галереї: без capture iPhone пропонує «Медіатеку», а не лише камеру. */
 export function GalleryPicker({
@@ -38,8 +38,6 @@ export function GalleryPicker({
 
 const percent = (s: string) => /(\d+(?:[.,]\d+)?)\s*%/.exec(s)?.[1]?.replace(',', '.')
 
-/** Корінь для порівняння назв: коротший, ніж для пошуку, щоб «ванільний» збігся з «ванілі». */
-const root = (w: string) => (w.length > 5 ? w.slice(0, 5) : stem(w))
 
 /** Частка слів із назви на зображенні, які є в назві товару (0…1); інша жирність — штраф. */
 function likeness(f: FoodItem, name: string): number {

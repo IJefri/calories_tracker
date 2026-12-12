@@ -8,7 +8,7 @@ import { haptic } from '@/lib/haptics'
 import { labelError } from '@/lib/labelPhoto'
 import { MAX_SECONDS, startRecording, toWavBase64, type Recording } from '@/lib/voice'
 import { ReviewList } from './ReviewList'
-import { PREPARATION, findProducts, gap, stem, toOption, words, type Option, type Row } from './review'
+import { PREPARATION, findProducts, gap, root, stem, toOption, words, type Option, type Row } from './review'
 
 type State =
   | { s: 'idle'; error?: string }
@@ -19,6 +19,34 @@ type State =
 
 /** Готові страви й перероблене: беремо, лише якщо саме це й назвали. */
 const OTHER_FOOD = ['з', 'із', 'зі', 'боул', 'салат', 'копчен', 'сушен', 'чіпс', 'шоколадн']
+
+/** Інша страва з тим самим словом у назві (боул, котлета «з …», копчене тощо). */
+function isOtherFood(name: string[], query: string[]): boolean {
+  // короткі слова («з») порівнюємо цілком, довші — як частину слова (сирокопчене, копчене)
+  const has = (list: string[], m: string) => list.some((w) => (m.length > 3 ? w.includes(m) : w === m))
+  return OTHER_FOOD.some((m) => has(name, m) && !has(query, m))
+}
+
+/**
+ * Чим більше, тим ближча назва до сказаного: той самий вид продукту — вище, а марка (слово з великої
+ * літери) важить утричі більше за смак, щоб замість неї не підставився чужий товар.
+ */
+function closeness(f: FoodItem, item: VoiceItem): number {
+  const name = words(f.name)
+  const query = words(item.query).filter((w) => w.length > 1 && !PREPARATION.test(w))
+  const capital = item.name.split(/\s+/).slice(1).filter((w) => /^[«"]?\p{Lu}/u.test(w))
+  const brands = new Set(words(capital.join(' ')))
+  let got = 0
+  let total = 0
+  for (const w of query) {
+    const weight = brands.has(w) ? 3 : 1
+    total += weight
+    if (name.some((n) => n.startsWith(root(w)))) got += weight
+  }
+  const main = query[0]
+  const sameKind = main !== undefined && name.slice(0, 2).some((n) => n.startsWith(stem(main))) && !isOtherFood(name, query)
+  return (total ? got / total : 0) + (sameKind ? 1 : 0)
+}
 
 /**
  * Товар із Сільпо чи Novus годиться для названого без марки («гречка», «банан»): усі слова запиту є
@@ -33,9 +61,7 @@ function fitsGeneric(f: FoodItem, item: VoiceItem): boolean {
   const main = stems[0]
   if (!main || !name.slice(0, 2).some((w) => w.startsWith(main))) return false
   if (!stems.every((s) => name.some((w) => w.startsWith(s)))) return false
-  // короткі слова («з») порівнюємо цілком, довші — як частину слова (сирокопчене, копчене)
-  const has = (list: string[], m: string) => list.some((w) => (m.length > 3 ? w.includes(m) : w === m))
-  if (OTHER_FOOD.some((m) => has(name, m) && !has(query, m))) return false
+  if (isOtherFood(name, query)) return false
   const close = (a: number, b: number, min: number) => Math.abs(a - b) <= Math.max(b * 0.35, min)
   const p = f.per100
   const q = item.per100
@@ -56,7 +82,11 @@ async function toRow(item: VoiceItem, key: number, signal: AbortSignal): Promise
   const fits = item.branded
     ? []
     : fresh.filter((f) => fitsGeneric(f, item)).sort((a, b) => gap(a, item) - gap(b, item)).slice(0, 3)
-  const catalog = fresh.filter((f) => !fits.includes(f)).slice(0, 6).map(toOption)
+  const catalog = fresh
+    .filter((f) => !fits.includes(f))
+    .sort((a, b) => closeness(b, item) - closeness(a, item))
+    .slice(0, 6)
+    .map(toOption)
   const estimate: Option = { source: 'орієнтовно', name: item.name, per100: item.per100 }
   return {
     key,
