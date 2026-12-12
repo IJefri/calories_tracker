@@ -5,10 +5,10 @@ import { MEAL_LABELS, MEAL_TYPES, type FoodItem, type MealType } from '@shared/m
 import type { LabelReading } from '@/data/api'
 import { Segmented } from '@/components/ui/Segmented'
 import { haptic } from '@/lib/haptics'
-import { useUiStore } from '@/store/ui'
 import { FoodEditor } from '../foods/FoodEditor'
 import { ManualStep } from './ManualStep'
 import { LabelStep } from './LabelPhoto'
+import { MatchStep } from './MatchStep'
 import { PortionStep } from './PortionStep'
 import { ScanStep } from './ScanStep'
 import { SearchStep } from './SearchStep'
@@ -22,6 +22,7 @@ type Step =
   | { type: 'manual'; barcode?: string; prefill?: LabelReading }
   | { type: 'scan' }
   | { type: 'label'; file: File }
+  | { type: 'match'; label: LabelReading }
   | { type: 'yesterday' }
   | { type: 'voice' }
 
@@ -49,11 +50,10 @@ export function AddFoodSheet({ initialMeal, onDone }: { initialMeal: MealType; o
     setDir(next.type === 'search' ? -1 : 1)
     setStepState(next)
   }
-  /** Товар упізнано з фото упаковки — шукаємо його в моїх стравах і каталогах. */
-  const searchFor = (found: string) => {
-    setQuery(found)
-    useUiStore.getState().showToast(`Схоже на: ${found}`, { tone: 'info' })
-    go({ type: 'search' })
+  /** Товар упізнано з фото упаковки — показуємо найсхожіший; той самий запит лишаємо для пошуку. */
+  const showMatch = (label: LabelReading) => {
+    setQuery(label.query)
+    go({ type: 'match', label })
   }
   const pickMeal = (m: MealType) => {
     haptic()
@@ -123,7 +123,7 @@ export function AddFoodSheet({ initialMeal, onDone }: { initialMeal: MealType; o
               initialName={step.barcode || step.prefill ? '' : query.trim()}
               barcode={step.barcode}
               prefill={step.prefill}
-              onProduct={searchFor}
+              onProduct={showMatch}
               onDone={onDone}
             />
           )}
@@ -131,9 +131,12 @@ export function AddFoodSheet({ initialMeal, onDone }: { initialMeal: MealType; o
             <LabelStep
               file={step.file}
               onRead={(prefill) => go({ type: 'manual', prefill })}
-              onProduct={searchFor}
+              onProduct={showMatch}
               onManual={() => go({ type: 'manual' })}
             />
+          )}
+          {step.type === 'match' && (
+            <MatchStep label={step.label} meal={meal} onDone={onDone} onSearch={() => go({ type: 'search' })} />
           )}
           {step.type === 'scan' && (
             <ScanStep

@@ -85,7 +85,7 @@ export function LabelStep({
   file: File
   onRead: (label: LabelReading) => void
   /** На фото упаковка без таблиці, але товар упізнано — шукаємо його в каталогах */
-  onProduct: (query: string) => void
+  onProduct: (label: LabelReading) => void
   onManual: () => void
 }) {
   // «Інше фото» — новий зчитувач (key): свій прев'ю, свій запит, без скидання стану в ефекті
@@ -111,13 +111,13 @@ function LabelReader({
 }: {
   file: File
   onRead: (label: LabelReading) => void
-  onProduct: (query: string) => void
+  onProduct: (label: LabelReading) => void
   onManual: () => void
   onRetake: (file: File) => void
 }) {
   const [error, setError] = useState<string | null>(null)
   const done = useEffectEvent((label: LabelReading) => onRead(label))
-  const found = useEffectEvent((query: string) => onProduct(query))
+  const found = useEffectEvent((label: LabelReading) => onProduct(label))
 
   useEffect(() => {
     const ctrl = new AbortController()
@@ -125,7 +125,7 @@ function LabelReader({
       .then((label) => {
         if (ctrl.signal.aborted) return
         if (label.found) done(label)
-        else if (label.query) found(label.query)
+        else if (label.query) found(label)
         else setError('Не впізнав товар і не бачу харчової цінності — сфотографуй ближче й рівніше.')
       })
       .catch((err: unknown) => {
