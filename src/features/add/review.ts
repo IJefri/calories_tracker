@@ -3,7 +3,7 @@ import { LIMITS, type FoodItem, type FoodSource, type Nutrients } from '@shared/
 import { api, type Dish, type VoiceItem } from '@/data/api'
 /** Коротко, звідки цифри, знайдені ШІ. */
 export function dishSource({ via, sourceUrl }: Dish): string {
-  if (via !== 'web') return 'оцінка ШІ'
+  if (via !== 'web') return 'оцінка ШІ, без джерела'
   const host = sourceUrl ? new URL(sourceUrl).hostname.replace(/^(?:www|mobile|m)\./, '') : ''
   return host ? `з інтернету · ${host}` : 'з інтернету'
 }
@@ -17,6 +17,8 @@ export interface Option {
   per100: Nutrients
   foodId?: string
   shopUrl?: string | undefined
+  /** сторінка, де можна перевірити цифри */
+  link?: string | undefined
 }
 
 export interface Row {
@@ -31,7 +33,7 @@ export interface Row {
 
 const SOURCE_LABELS: Record<FoodSource, string> = {
   own: 'Мої страви',
-  basic: 'Довідник',
+  basic: 'Довідник (середні значення)',
   silpo: 'Сільпо',
   novus: 'Novus',
   varus: 'Varus',
@@ -64,4 +66,5 @@ export const toOption = (f: FoodItem): Option => ({
   per100: f.per100,
   foodId: f.id,
   shopUrl: f.shopUrl,
+  link: f.shopUrl ?? (f.source === 'off' && f.offCode ? `https://world.openfoodfacts.org/product/${f.offCode}` : undefined),
 })

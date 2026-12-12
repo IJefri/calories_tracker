@@ -272,7 +272,17 @@ function AiLookup({ query, onPick }: { query: string; onPick: (item: FoodItem) =
         <ul>
           <FoodRow item={state.dish.item} onPick={onPick} />
         </ul>
-        <p className="px-2 pb-2 text-xs text-muted">{dishSource(state.dish)} — перевірте цифри перед додаванням</p>
+        <p className="px-2 pb-2 text-xs text-muted">
+          Звідки: {dishSource(state.dish)}
+          {state.dish.via === 'web' && state.dish.sourceUrl && (
+            <>
+              {' · '}
+              <a href={state.dish.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-bold text-primary underline">
+                перевірити
+              </a>
+            </>
+          )}
+        </p>
       </>
     )
   }

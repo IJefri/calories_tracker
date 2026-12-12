@@ -103,8 +103,17 @@ export function ReviewList({
                 )}
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-bold">{option.name}</p>
+                  <p className="text-xs text-muted">{amountText(row)}</p>
                   <p className="text-xs text-muted">
-                    {amountText(row)} · {option.source}
+                    Звідки: {option.source}
+                    {option.link && (
+                      <>
+                        {' · '}
+                        <a href={option.link} target="_blank" rel="noopener noreferrer" className="font-bold text-primary underline">
+                          перевірити
+                        </a>
+                      </>
+                    )}
                   </p>
                 </div>
                 <button type="button" aria-label={`Прибрати «${option.name}»`} onClick={() => remove(row.key)} className="p-1 text-muted">

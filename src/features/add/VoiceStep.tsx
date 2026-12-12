@@ -51,7 +51,7 @@ async function toRow(item: VoiceItem, key: number, signal: AbortSignal): Promise
     .filter((f) => !first.includes(f))
     // українські магазини — попереду закордонних позицій Open Food Facts
     .sort((a, b) => Number(a.source === 'off') - Number(b.source === 'off'))
-  const estimate: Option = { source: 'орієнтовно', name: item.name, per100: item.per100 }
+  const estimate: Option = { source: 'оцінка ШІ з голосу, без джерела', name: item.name, per100: item.per100 }
   return {
     key,
     item,
@@ -66,7 +66,8 @@ async function findDish({ name, place }: VoiceItem, signal: AbortSignal): Promis
   const query = place && !name.toLowerCase().includes(place.toLowerCase()) ? `${place} ${name}` : name
   const dish = await api.findDish(query, signal).catch(() => null)
   if (!dish?.item) return null
-  return { option: { ...toOption(dish.item), source: dishSource(dish) }, portion: dish.item.servingGrams }
+  const link = (dish.via === 'web' && dish.sourceUrl) || undefined
+  return { option: { ...toOption(dish.item), source: dishSource(dish), link }, portion: dish.item.servingGrams }
 }
 
 function micError(err: unknown): string {

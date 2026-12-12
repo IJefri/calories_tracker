@@ -60,7 +60,7 @@ async function toRow(item: ShotItem, key: number, signal: AbortSignal): Promise<
     per100: item.per100,
     shopUrl: matched.find((f) => f.shopUrl)?.shopUrl,
   }
-  const estimate: Option = { source: 'орієнтовно', name: item.name, per100: item.per100 }
+  const estimate: Option = { source: 'оцінка ШІ за фото, без джерела', name: item.name, per100: item.per100 }
   return {
     key,
     item,
