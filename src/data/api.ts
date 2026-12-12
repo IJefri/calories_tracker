@@ -97,7 +97,7 @@ async function request<T>(method: string, path: string, body?: unknown, opts: Re
   } catch {
     throw new NetworkError()
   }
-
+  if (res.status === 401) { window.location.assign('/api/login'); throw new NetworkError() } // потрібен пароль (middleware.js)
   const data: unknown = await res.json().catch(() => null)
   if (!res.ok) {
     const code =
