@@ -47,6 +47,9 @@ const SOURCE_LABELS: Record<FoodSource, string> = {
 const words = (s: string) => s.toLowerCase().split(/[^\p{L}\d]+/u).filter(Boolean)
 const stem = (w: string) => (w.length > 4 ? w.slice(0, -2) : w.length === 4 ? w.slice(0, 3) : w)
 
+/** Як приготовано — це враховують калорії, а в назві товару такого слова зазвичай немає. */
+const PREPARATION = /^(?:сух|варен|свіж|сир)(?:а|ий|е|і)$/
+
 /** Готові страви й перероблене: беремо, лише якщо саме це й назвали. */
 const OTHER_FOOD = ['з', 'із', 'зі', 'боул', 'салат', 'копчен', 'сушен', 'чіпс', 'шоколадн']
 
@@ -66,13 +69,13 @@ function gap(f: FoodItem, item: VoiceItem): number {
 function fitsGeneric(f: FoodItem, item: VoiceItem): boolean {
   if (f.source !== 'silpo' && f.source !== 'novus') return false
   const name = words(f.name)
-  const query = words(item.query)
+  const query = words(item.query).filter((w) => !PREPARATION.test(w))
   const stems = query.map(stem)
   const main = stems[0]
   if (!main || !name.slice(0, 2).some((w) => w.startsWith(main))) return false
   if (!stems.every((s) => name.some((w) => w.startsWith(s)))) return false
-  // короткі слова («з») порівнюємо цілком, довші — як початок слова
-  const has = (list: string[], m: string) => list.some((w) => (m.length > 3 ? w.startsWith(m) : w === m))
+  // короткі слова («з») порівнюємо цілком, довші — як частину слова (сирокопчене, копчене)
+  const has = (list: string[], m: string) => list.some((w) => (m.length > 3 ? w.includes(m) : w === m))
   if (OTHER_FOOD.some((m) => has(name, m) && !has(query, m))) return false
   const close = (a: number, b: number, min: number) => Math.abs(a - b) <= Math.max(b * 0.35, min)
   const p = f.per100
