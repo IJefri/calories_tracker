@@ -3,11 +3,11 @@
  * GET /api/search?ean=… → { results: [FoodItem] | [] } — продукт за штрихкодом (сканер),
  *                          ті самі джерела по черзі, перший знайдений перемагає.
  *
- * Джерела по черзі, наступне — лише коли попередні разом знайшли замало (< MIN_RESULTS)
- * або впали:
- *   1. Сільпо (server/silpo.js) — українські назви й товари з полиць;
- *   2. Zakaz.ua (server/zakaz.js) — Auchan: ті самі бренди й те, чого немає в Сільпо;
- *   3. Open Food Facts (server/off.js) — бренди з інших країн, запити російською.
+ * Основні магазини — Сільпо (server/silpo.js) і Novus (server/zakaz.js): питаємо обидва
+ * одразу, видачу чергуємо й пересортовуємо під запит.
+ * Запасні — по черзі, лише коли в основних замало (< MIN_RESULTS) або вони впали:
+ *   1. Auchan через Zakaz.ua (server/zakaz.js);
+ *   2. Open Food Facts (server/off.js) — бренди з інших країн, запити російською.
  *
  * Запит іде через наш сервер, а не з браузера напряму: так джерела бачать коректний
  * User-Agent, ми відсіюємо продукти без калорій і кешуємо відповіді на добу.
@@ -18,7 +18,7 @@
  * Неповна відповідь (джерело впало, порожньо) кешується лише в Redis і коротко.
  */
 import { HttpError, handler, query, send, sendCdnCached } from '../server/http.js'
-import { nameKey } from '../server/catalog.js'
+import { nameKey, rankByQuery } from '../server/catalog.js'
 import { MAX_RESULTS, findOffByEan, searchOff } from '../server/off.js'
 import { findSilpoByEan, searchSilpo } from '../server/silpo.js'
 import { KEYS, parseStored, redis } from '../server/store.js'
@@ -29,18 +29,25 @@ import { LIMITS, canonicalEan, normalizeQuery } from '../shared/model.js'
 
 const CACHE_TTL_SEC = 24 * 60 * 60
 const SHORT_TTL_SEC = 10 * 60
-/** Менше стількох результатів — питаємо наступне джерело. */
+/** Менше стількох результатів — питаємо запасне джерело. */
 const MIN_RESULTS = 5
 /** Бюджет пошуку: користувач не має чекати довше (ліміт функції — maxDuration у vercel.json). */
 const BUDGET_MS = 8500
 
 /**
- * Джерела по черзі. `budgetMs` — скільки найбільше чекаємо джерело, щоб завислий
- * магазин не з'їв час наступних; останнє бере все, що лишилось.
- * @type {{ budgetMs: number, search: (q: string, deadline: number) => Promise<{ results: FoodItem[], partial?: boolean }> }[]}
+ * `budgetMs` — скільки найбільше чекаємо джерело, щоб завислий магазин не з'їв час наступних;
+ * останнє бере все, що лишилось.
+ * @typedef {{ budgetMs: number, search: (q: string, deadline: number) => Promise<{ results: FoodItem[], partial?: boolean }> }} Source
  */
-const SOURCES = [
+
+/** Основні магазини (там і купують): обидва одразу. Порядок важливий — Сільпо перше. @type {Source[]} */
+const MAIN_SOURCES = [
   { budgetMs: 3500, search: (q, deadline) => searchSilpo(q, { deadline }) },
+  { budgetMs: 3500, search: async (q, deadline) => ({ results: await searchZakaz(q, { deadline, source: 'novus' }) }) },
+]
+
+/** Запасні, по черзі. @type {Source[]} */
+const BACKUP_SOURCES = [
   { budgetMs: 3500, search: async (q, deadline) => ({ results: await searchZakaz(q, { deadline }) }) },
   { budgetMs: BUDGET_MS, search: async (q, deadline) => ({ results: await searchOff(q, { deadline }) }) },
 ]
@@ -53,6 +60,7 @@ const EAN_TTL_SEC = 30 * 24 * 60 * 60
  */
 const EAN_SOURCES = [
   { budgetMs: 3500, find: (ean, deadline) => findSilpoByEan(ean, { deadline }) },
+  { budgetMs: 3500, find: (ean, deadline) => findZakazByEan(ean, { deadline, source: 'novus' }) },
   { budgetMs: 3500, find: (ean, deadline) => findZakazByEan(ean, { deadline }) },
   { budgetMs: BUDGET_MS, find: (ean, deadline) => findOffByEan(ean, { deadline }) },
 ]
@@ -84,8 +92,8 @@ export default handler(['GET'], async (req, res) => {
 })
 
 /**
- * Обходить джерела, поки не набереться MIN_RESULTS. Кидає 502, лише якщо не відповіло жодне.
- * Дублікати між джерелами (та сама назва) прибираються — перше джерело важливіше.
+ * Спершу основні магазини разом, потім запасні, доки не набереться MIN_RESULTS. Кидає 502, лише якщо
+ * не відповіло жодне джерело. Дублікати (та сама назва чи штрихкод) прибираються — раніший важливіший.
  * `complete` — усі опитані джерела відповіли повністю (можна кешувати на добу).
  * @param {string} q
  * @param {number} deadline
@@ -97,26 +105,47 @@ async function searchCatalogs(q, deadline) {
   const seen = new Set()
   let complete = true
   let anyOk = false
-  for (const source of SOURCES) {
-    if (results.length >= MIN_RESULTS) break
+
+  /** @param {FoodItem[]} items */
+  const add = (items) => {
+    for (const item of items) {
+      const keys = [nameKey(item.name), ...(item.barcode ? [`ean:${item.barcode}`] : [])]
+      if (keys.some((k) => seen.has(k))) continue
+      keys.forEach((k) => seen.add(k))
+      results.push(item)
+    }
+  }
+  /** @param {Source} source */
+  const ask = async (source) => {
     try {
       const found = await source.search(q, Math.min(deadline, Date.now() + source.budgetMs))
       anyOk = true
       if (found.partial) complete = false
-      for (const item of found.results) {
-        const k = nameKey(item.name)
-        if (seen.has(k)) continue
-        seen.add(k)
-        results.push(item)
-      }
+      return found.results
     } catch {
       complete = false
+      return []
     }
+  }
+
+  // видачу магазинів чергуємо, а тоді пересортовуємо під запит: за рівної відповідності — по черзі
+  const lists = await Promise.all(MAIN_SOURCES.map(ask))
+  const mixed = []
+  for (let i = 0; lists.some((list) => i < list.length); i++) {
+    for (const list of lists) {
+      const item = list[i]
+      if (item) mixed.push({ title: item.name, item })
+    }
+  }
+  add(rankByQuery(mixed, q).map((m) => m.item))
+
+  for (const source of BACKUP_SOURCES) {
+    if (results.length >= MIN_RESULTS) break
+    add(await ask(source))
   }
   if (!anyOk) throw new HttpError(502, 'catalog_unavailable')
   return { results: results.slice(0, MAX_RESULTS), complete }
 }
-
 /**
  * Пошук за штрихкодом із кешем: знайдене — 30 діб (і CDN), «немає» — доба,
  * неповна відповідь (джерело впало, а інші не знайшли) — 10 хвилин лише в Redis.

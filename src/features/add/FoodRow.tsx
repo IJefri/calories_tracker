@@ -33,6 +33,7 @@ export function FoodThumb({ imageUrl, className }: { imageUrl?: string | null | 
 /** Звідки цифри: маленька іконка магазину/каталогу біля бренду (для власних страв — нічого). */
 const SOURCE_ICONS: Partial<Record<FoodSource, { src: string; label: string }>> = {
   silpo: { src: `${import.meta.env.BASE_URL}sources/silpo.png`, label: 'Сільпо' },
+  novus: { src: `${import.meta.env.BASE_URL}sources/novus.svg`, label: 'Novus' },
   zakaz: { src: `${import.meta.env.BASE_URL}sources/auchan.svg`, label: 'Auchan' },
   off: { src: `${import.meta.env.BASE_URL}sources/off.png`, label: 'Open Food Facts' },
 }

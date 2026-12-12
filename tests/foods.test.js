@@ -210,6 +210,7 @@ beforeEach(() => {
     silpoDown: false,
     detail: () => silpoDetail(),
     zakazProducts: [],
+    novusProducts: [],
     zakazDown: false,
     offHits: [hit(), hit(), hit({ code: '111111', nutriments: {} })],
     offDown: false,
@@ -221,7 +222,8 @@ beforeEach(() => {
       assert.match(u, /\/products\/search\/\?q=/)
       // без цього заголовка Zakaz.ua віддає назви англійською
       assert.equal(init?.headers?.['Accept-Language'], 'uk')
-      return net.zakazDown ? json({ error: 'busy' }, 503) : json({ results: net.zakazProducts })
+      const results = u.includes('/stores/48201031/') ? net.novusProducts : net.zakazProducts
+      return net.zakazDown ? json({ error: 'busy' }, 503) : json({ results })
     }
     if (u.startsWith('https://sf-ecom-api.silpo.ua/')) {
       const slug = /\/products\/([^/?]+)$/.exec(u)?.[1]
@@ -359,7 +361,7 @@ test('search?ean: Сільпо → Zakaz.ua → OFF, кеш і «не знайд
   }
   const res = await call(search, { query: { ean: EAN } })
   assert.equal(res.statusCode, 200)
-  assert.deepEqual(res.body.results.map((r) => [r.source, r.barcode]), [['zakaz', EAN]])
+  assert.deepEqual(res.body.results.map((r) => [r.source, r.barcode]), [['novus', EAN]])
   assert.match(zakazUrl, /stores\/\d+\/products\/04820019494906\/$/)
   assert.match(res.headers['CDN-Cache-Control'], /max-age=/)
   // повторно — з кешу, без джерел

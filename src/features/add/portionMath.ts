@@ -30,6 +30,6 @@ export function withPackagePortion(item: FoodItem): FoodItem {
 /** Страва з «Моїх страв» із цим штрихкодом (у страв з OFF і Zakaz.ua штрихкод — це й код у каталозі). */
 export function findFoodByEan(foods: readonly Food[], ean: string): Food | undefined {
   return foods.find(
-    (f) => f.barcode === ean || ((f.source === 'off' || f.source === 'zakaz') && canonicalEan(f.offCode) === ean),
+    (f) => f.barcode === ean || ((f.source === 'off' || f.source === 'zakaz' || f.source === 'novus') && canonicalEan(f.offCode) === ean),
   )
 }

@@ -1,6 +1,6 @@
 import { LoaderCircle, Mic, RotateCcw, Square, X } from 'lucide-react'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { LIMITS, type FoodSource, type MealType, type Nutrients } from '@shared/model.js'
+import { LIMITS, type FoodItem, type FoodSource, type MealType, type Nutrients } from '@shared/model.js'
 import { scale } from '@shared/nutrition.js'
 import { Button } from '@/components/ui/Button'
 import { SheetFooter } from '@/components/ui/Modal'
@@ -39,13 +39,32 @@ type State =
 const SOURCE_LABELS: Record<FoodSource, string> = {
   own: 'Мої страви',
   silpo: 'Сільпо',
+  novus: 'Novus',
   zakaz: 'Zakaz.ua',
   off: 'Open Food Facts',
 }
 
+const words = (s: string) => s.toLowerCase().split(/[^\p{L}\d]+/u).filter(Boolean)
+const stem = (w: string) => (w.length > 4 ? w.slice(0, -2) : w.length === 4 ? w.slice(0, 3) : w)
+
 /**
- * Варіанти для продукту: спершу мої страви; далі, якщо названо марку, — каталог, інакше — типові
- * значення від Gemini (для «гречки» чи «яйця» вони ближчі до правди, ніж випадковий товар з магазину).
+ * Товар із Сільпо чи Novus годиться для названого без марки («гречка», «банан»): усі слова запиту є
+ * в назві, головне — на її початку, а калорійність близька до типової. Останнє важливо: для вареної
+ * гречки суха крупа з полиці дала б утричі більше калорій.
+ */
+function fitsGeneric(f: FoodItem, item: VoiceItem): boolean {
+  if (f.source !== 'silpo' && f.source !== 'novus') return false
+  const name = words(f.name)
+  const stems = words(item.query).map(stem)
+  const main = stems[0]
+  if (!main || !name.slice(0, 2).some((w) => w.startsWith(main))) return false
+  if (!stems.every((s) => name.some((w) => w.startsWith(s)))) return false
+  return Math.abs(f.per100.kcal - item.per100.kcal) <= Math.max(item.per100.kcal * 0.3, 20)
+}
+
+/**
+ * Варіанти для продукту: спершу мої страви. Далі, якщо названо марку, — каталог; якщо ні — схожий товар
+ * із Сільпо чи Novus, а коли такого немає — типові значення від Gemini.
  */
 async function toRow(item: VoiceItem, key: number, signal: AbortSignal): Promise<Row> {
   const mine = filterFoods(useDataStore.getState().foods, item.query).slice(0, 3)
@@ -56,10 +75,18 @@ async function toRow(item: VoiceItem, key: number, signal: AbortSignal): Promise
           .then((r) => r.results)
           .catch(() => [])
       : []
-  const catalog: Option[] = found
-    .filter((f) => !mine.some((m) => m.id === f.id))
-    .slice(0, 4)
-    .map((f) => ({ source: SOURCE_LABELS[f.source], name: f.name, per100: f.per100, foodId: f.id, shopUrl: f.shopUrl }))
+  const fresh = found.filter((f) => !mine.some((m) => m.id === f.id))
+  const toOption = (f: FoodItem): Option => ({
+    source: SOURCE_LABELS[f.source],
+    name: f.name,
+    per100: f.per100,
+    foodId: f.id,
+    shopUrl: f.shopUrl,
+  })
+  // найближчий за калорійністю — першим
+  const gap = (f: FoodItem) => Math.abs(f.per100.kcal - item.per100.kcal)
+  const fits = item.branded ? [] : fresh.filter((f) => fitsGeneric(f, item)).sort((a, b) => gap(a) - gap(b)).slice(0, 3)
+  const catalog = fresh.filter((f) => !fits.includes(f)).slice(0, 4).map(toOption)
   const estimate: Option = { source: 'орієнтовно', name: item.name, per100: item.per100 }
   return {
     key,
@@ -67,7 +94,7 @@ async function toRow(item: VoiceItem, key: number, signal: AbortSignal): Promise
     grams: String(item.grams),
     options: [
       ...mine.map((f) => ({ source: SOURCE_LABELS.own, name: f.name, per100: f.per100, foodId: f.id, shopUrl: f.shopUrl })),
-      ...(item.branded ? [...catalog, estimate] : [estimate, ...catalog]),
+      ...(item.branded ? [...catalog, estimate] : [...fits.map(toOption), estimate, ...catalog]),
     ],
     selected: 0,
   }

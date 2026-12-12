@@ -106,6 +106,12 @@ export function MealSection({ meal, entries }: MealSectionProps) {
   )
 }
 
+/** Значок і назва магазину за посиланням на товар. */
+const shopOf = (url: string) =>
+  url.startsWith('https://novus.')
+    ? { icon: `${import.meta.env.BASE_URL}sources/novus.svg`, name: 'Новусі' }
+    : { icon: `${import.meta.env.BASE_URL}sources/silpo.png`, name: 'Сільпо' }
+
 /** Наскільки потягнути рядок уліво, щоб видалити (або швидкий змах). */
 const DELETE_DISTANCE = 96
 
@@ -183,13 +189,13 @@ function EntryRow({ entry, linkSlot }: { entry: Entry; linkSlot: boolean }) {
               target="_blank"
               rel="noopener noreferrer"
               draggable={false}
-              aria-label={`Відкрити в Сільпо: ${entry.name}`}
+              aria-label={`Відкрити в ${shopOf(entry.shopUrl).name}: ${entry.name}`}
               onClick={(ev) => {
                 if (dragged.current) ev.preventDefault() // це був свайп, а не тап
               }}
               className="flex size-9 shrink-0 items-center justify-center rounded-xl transition-colors active:bg-white/[0.08]"
             >
-              <img src={`${import.meta.env.BASE_URL}sources/silpo.png`} alt="" draggable={false} className="size-5 rounded-md" />
+              <img src={shopOf(entry.shopUrl).icon} alt="" draggable={false} className="size-5 rounded-md" />
             </a>
           ) : (
             <span aria-hidden className="size-9 shrink-0" />

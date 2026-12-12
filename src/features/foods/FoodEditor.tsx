@@ -11,6 +11,7 @@ import { PortionChips, PortionEditor } from '../add/Portions'
 const SOURCE_LABELS: Record<FoodSource, string> = {
   own: 'Власна страва',
   silpo: 'З каталогу Сільпо',
+  novus: 'З каталогу Novus',
   zakaz: 'З каталогу Zakaz.ua',
   off: 'З Open Food Facts',
 }
