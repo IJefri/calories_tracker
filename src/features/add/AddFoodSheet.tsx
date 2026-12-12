@@ -47,6 +47,12 @@ export function AddFoodSheet({ initialMeal, onDone }: { initialMeal: MealType; o
     setDir(next.type === 'search' ? -1 : 1)
     setStepState(next)
   }
+  /** Товар упізнано з фото упаковки — шукаємо його в моїх стравах і каталогах. */
+  const searchFor = (found: string) => {
+    setQuery(found)
+    useUiStore.getState().showToast(`Схоже на: ${found}`, { tone: 'info' })
+    go({ type: 'search' })
+  }
   const pickMeal = (m: MealType) => {
     haptic()
     setMeal(m)
@@ -114,6 +120,7 @@ export function AddFoodSheet({ initialMeal, onDone }: { initialMeal: MealType; o
               initialName={step.barcode || step.prefill ? '' : query.trim()}
               barcode={step.barcode}
               prefill={step.prefill}
+              onProduct={searchFor}
               onDone={onDone}
             />
           )}
@@ -121,11 +128,7 @@ export function AddFoodSheet({ initialMeal, onDone }: { initialMeal: MealType; o
             <LabelStep
               file={step.file}
               onRead={(prefill) => go({ type: 'manual', prefill })}
-              onProduct={(found) => {
-                setQuery(found)
-                useUiStore.getState().showToast(`Схоже на: ${found}`, { tone: 'info' })
-                go({ type: 'search' })
-              }}
+              onProduct={searchFor}
               onManual={() => go({ type: 'manual' })}
             />
           )}

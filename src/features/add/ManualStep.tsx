@@ -43,8 +43,11 @@ export function ManualStep({
   initialName,
   barcode,
   prefill,
+  onProduct,
   onDone,
 }: {
+  /** На фото упаковка без таблиці, але товар упізнано — шукаємо його в каталогах */
+  onProduct: (query: string) => void
   meal: MealType
   initialName: string
   /** Відскановано, але ніде не знайшли — запам'ятаємо зі стравою, наступного разу знайдеться одразу */
@@ -81,7 +84,8 @@ export function ManualStep({
       .then((l) => {
         const p = l.per100
         if (!l.found || !p) {
-          setNotice({ tone: 'warn', text: 'Не бачу харчової цінності на фото — сфотографуй таблицю ближче й рівніше.' })
+          if (l.query) return onProduct(l.query)
+          setNotice({ tone: 'warn', text: 'Не впізнав товар і не бачу харчової цінності — сфотографуй ближче й рівніше.' })
           return
         }
         setF((s) => ({
