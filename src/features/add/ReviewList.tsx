@@ -168,7 +168,7 @@ export function ReviewList({
           )
         })}
       </ul>
-      {rows.some((r) => r.options.some((o) => o.source === 'FatSecret')) && <FatSecretCredit />}
+      {rows.some((r) => r.options.some((o) => o.source.startsWith('FatSecret'))) && <FatSecretCredit />}
       <SheetFooter>
         <Button variant="ghost" onClick={onAgain} className="px-3 text-sm whitespace-nowrap">
           <RotateCcw className="size-4" /> {againLabel}

@@ -54,12 +54,13 @@ const ENGLISH_SCHEMA = {
   properties: {
     brand: { type: 'string', description: 'мережа чи марка латиницею, як пишеться офіційно; порожньо, якщо її не названо' },
     item: { type: 'string', description: 'назва позиції англійською, як у меню цієї мережі, без марки та слів на кшталт bun, dessert' },
+    grams: { type: 'number', description: 'типова маса однієї порції цієї позиції в грамах; 0, якщо не знаєш' },
   },
-  required: ['brand', 'item'],
+  required: ['brand', 'item', 'grams'],
 }
 
 const ENGLISH_SYSTEM = `Переклади названу українською страву мережі в назву з її американського меню.
-Приклади: «Булочка Сінабон класична» → {"brand":"Cinnabon","item":"Classic Roll"}; «картопля фрі середня Макдональдс» → {"brand":"McDonald's","item":"Medium French Fries"}.`
+Приклади: «Булочка Сінабон класична» → {"brand":"Cinnabon","item":"Classic Roll","grams":268}; «картопля фрі середня Макдональдс» → {"brand":"McDonald's","item":"Medium French Fries","grams":117}.`
 
 /** @param {string} query @param {AbortSignal} signal */
 async function toEnglish(query, signal) {
@@ -67,7 +68,8 @@ async function toEnglish(query, signal) {
     ? await groqJson({ system: ENGLISH_SYSTEM, content: query, schema: ENGLISH_SCHEMA, model: GROQ_VISION_MODEL, reasoning: 'none', maxTokens: 200, signal })
     : await geminiJson({ system: ENGLISH_SYSTEM, input: [{ type: 'text', text: query }], schema: ENGLISH_SCHEMA, maxOutputTokens: 1024, timeoutMs: 6000 })
   const o = obj(raw)
-  return { brand: str(o.brand, 60), item: str(o.item, 80) }
+  const grams = Number(o.grams)
+  return { brand: str(o.brand, 60), item: str(o.item, 80), grams: grams > 0 && grams <= 2000 ? Math.round(grams) : 0 }
 }
 
 /**
@@ -77,7 +79,7 @@ async function toEnglish(query, signal) {
  * @param {AbortSignal} signal
  */
 export async function findFatSecret(query, signal) {
-  const { brand, item } = await toEnglish(query, signal)
+  const { brand, item, grams: typical } = await toEnglish(query, signal)
   const wantBrand = tokens(brand)
   const want = tokens(item)
   if (!wantBrand.length || !want.length) {
@@ -102,19 +104,23 @@ export async function findFatSecret(query, signal) {
 
   const food = obj((await call({ method: 'food.get.v6', food_id: String(match.food_id) }, signal)).food)
   // порція з масою в грамах чи мілілітрах; похідні «100 г» (serving_id 0) — лише коли іншої немає
-  const servings = list(obj(food.servings).serving).filter(
+  const all = list(obj(food.servings).serving)
+  const weighed = all.filter(
     (s) => Number(s.metric_serving_amount) > 0 && (s.metric_serving_unit === 'g' || s.metric_serving_unit === 'ml'),
   )
-  const serving = servings.find((s) => String(s.serving_id) !== '0') ?? servings[0]
+  const exact = weighed.find((s) => String(s.serving_id) !== '0') ?? weighed[0]
+  // в американських даних мереж часто є лише «1 serving» без маси — тоді масу порції оцінюємо
+  const serving = exact ?? (typical ? all.find((s) => Number(s.number_of_units) === 1) : undefined)
   if (!serving) {
-    console.info('fatsecret: no serving with weight', JSON.stringify(food.servings).slice(0, 300))
+    console.info('fatsecret: no usable serving', JSON.stringify(food.servings).slice(0, 300))
     return null
   }
-  const grams = Number(serving.metric_serving_amount)
+  const grams = exact ? Number(exact.metric_serving_amount) : typical
   /** @param {unknown} v */
   const per100 = (v) => (Number(v) * 100) / grams
   return {
     found: true,
+    estimated: !exact,
     name: `${String(food.food_name)} (${String(match.brand_name)})`,
     place: String(match.brand_name),
     kcal_100g: per100(serving.calories),

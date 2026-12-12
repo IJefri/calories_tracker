@@ -2,8 +2,8 @@ import { words } from '@shared/match.js'
 import { LIMITS, type FoodItem, type FoodSource, type Nutrients } from '@shared/model.js'
 import { api, type Dish, type VoiceItem } from '@/data/api'
 /** Коротко, звідки цифри, знайдені ШІ. */
-export function dishSource({ via, sourceUrl }: Dish): string {
-  if (via === 'fatsecret') return 'FatSecret'
+export function dishSource({ via, sourceUrl, estimatedWeight }: Dish): string {
+  if (via === 'fatsecret') return estimatedWeight ? 'FatSecret · вага порції орієнтовна' : 'FatSecret'
   if (via !== 'web') return 'оцінка ШІ, без джерела'
   const host = sourceUrl ? new URL(sourceUrl).hostname.replace(/^(?:www|mobile|m)\./, '') : ''
   return host ? `з інтернету · ${host}` : 'з інтернету'

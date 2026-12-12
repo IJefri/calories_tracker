@@ -13,7 +13,7 @@ import { geminiJson } from './gemini.js'
 import { SEARCH_MODELS, groqConfigured, groqSearch } from './groq.js'
 
 /** @typedef {import('../shared/model.js').FoodItem} FoodItem */
-/** @typedef {{ item: FoodItem | null, via: 'fatsecret' | 'web' | 'memory', sourceUrl: string | null }} Dish */
+/** @typedef {{ item: FoodItem | null, via: 'fatsecret' | 'web' | 'memory', sourceUrl: string | null, estimatedWeight?: boolean }} Dish */
 
 const SCHEMA = {
   type: 'object',
@@ -125,7 +125,7 @@ export async function lookupDish(query) {
     try {
       const raw = await findFatSecret(query, AbortSignal.timeout(FATSECRET_MS))
       const dish = raw && toDish(raw)
-      if (dish) return { item: dish.item, sourceUrl: dish.sourceUrl, via: 'fatsecret' }
+      if (dish) return { item: dish.item, sourceUrl: dish.sourceUrl, via: 'fatsecret', estimatedWeight: raw.estimated }
     } catch (err) {
       console.error('fatsecret lookup failed', err instanceof Error ? err.message : err)
       failed = true

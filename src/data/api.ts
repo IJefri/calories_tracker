@@ -30,6 +30,8 @@ export interface Dish {
   /** 'fatsecret' — з бази FatSecret, 'web' — з інтернету, 'memory' — оцінка з пам'яті ШІ */
   via: 'fatsecret' | 'web' | 'memory'
   sourceUrl: string | null
+  /** калорії порції точні, а її масу оцінено */
+  estimatedWeight?: boolean
 }
 
 /** Продукт зі скріншота чи фото з галереї. */
