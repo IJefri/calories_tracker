@@ -141,7 +141,8 @@ export async function lookupDish(query) {
       maxOutputTokens: 2048,
       timeoutMs: MEMORY_MS,
     })
-    return { item: toDish(raw)?.item ?? null, via: 'memory', sourceUrl: null }
+    // назву з пам'яті модель інколи перекручує — лишаємо ту, яку запитали
+    return { item: toDish({ ...obj(raw), name: query })?.item ?? null, via: 'memory', sourceUrl: null }
   } catch (err) {
     if (searched) return { item: null, via: 'web', sourceUrl: null }
     throw err
