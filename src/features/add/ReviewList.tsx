@@ -1,5 +1,5 @@
 import { RotateCcw, X } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { LIMITS, type MealType } from '@shared/model.js'
 import { scale } from '@shared/nutrition.js'
 import { Button } from '@/components/ui/Button'
@@ -40,6 +40,9 @@ export function ReviewList({
   selectable?: boolean
 }) {
   const date = useUiStore((s) => s.selectedDate)
+  // у яких продуктів розгорнуто всі варіанти; у довгому списку з кошика спершу не показуємо жодного
+  const [expanded, setExpanded] = useState<number[]>([])
+  const preview = selectable && rows.length > 2 ? 0 : 3
   const update = (key: number, patch: Partial<Row>) => onRows(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)))
   const remove = (key: number) => {
     const rest = rows.filter((r) => r.key !== key)
@@ -84,6 +87,8 @@ export function ReviewList({
         {rows.map((row) => {
           const option = row.options[row.selected]!
           const g = validGrams(row.grams)
+          const others = row.options.map((o, i) => ({ o, i })).filter((x) => x.i !== row.selected)
+          const open = expanded.includes(row.key)
           return (
             <li key={row.key} className={`card flex flex-col gap-2 rounded-2xl p-3 ${row.on ? '' : 'opacity-50'}`}>
               <div className="flex items-start gap-2">
@@ -106,20 +111,6 @@ export function ReviewList({
                   <X className="size-5" />
                 </button>
               </div>
-              {row.options.length > 1 && (
-                <select
-                  aria-label="Варіант продукту"
-                  value={row.selected}
-                  onChange={(e) => update(row.key, { selected: Number(e.target.value) })}
-                  className="h-11 w-full rounded-xl border border-line bg-elevated px-2 text-base"
-                >
-                  {row.options.map((o, i) => (
-                    <option key={i} value={i}>
-                      {o.source}: {o.name} ({kcal(o.per100.kcal)} ккал)
-                    </option>
-                  ))}
-                </select>
-              )}
               <div className="flex items-center gap-2">
                 <input
                   type="text"
@@ -132,6 +123,37 @@ export function ReviewList({
                 <span className="text-sm text-muted">г</span>
                 <span className="ml-auto text-sm font-bold">{g === null ? '—' : `${kcal(scale(option.per100, g).kcal)} ккал`}</span>
               </div>
+              {others.length > 0 && (
+                <div className="flex flex-col gap-1.5">
+                  {(open || preview > 0) && <p className="text-xs text-muted">Інші варіанти — торкніться, щоб вибрати:</p>}
+                  {(open ? others : others.slice(0, preview)).map(({ o, i }) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => {
+                        haptic()
+                        update(row.key, { selected: i })
+                      }}
+                      className="flex items-center gap-2 rounded-xl border border-line bg-elevated px-3 py-2 text-left active:bg-primary/20"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="line-clamp-2 text-sm">{o.name}</span>
+                        <span className="block text-xs text-muted">{o.source}</span>
+                      </span>
+                      <span className="shrink-0 text-xs text-muted">{kcal(o.per100.kcal)} ккал/100 г</span>
+                    </button>
+                  ))}
+                  {others.length > preview && (
+                    <button
+                      type="button"
+                      onClick={() => setExpanded(open ? expanded.filter((k) => k !== row.key) : [...expanded, row.key])}
+                      className="self-start px-1 py-1 text-sm font-bold text-primary"
+                    >
+                      {open ? 'Згорнути' : preview ? `Ще варіанти (${others.length - preview})` : `Інші варіанти (${others.length})`}
+                    </button>
+                  )}
+                </div>
+              )}
             </li>
           )
         })}

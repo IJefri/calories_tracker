@@ -1,6 +1,6 @@
 import { LoaderCircle, Mic, Square } from 'lucide-react'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { LIMITS, type FoodItem, type MealType } from '@shared/model.js'
+import { type FoodItem, type MealType } from '@shared/model.js'
 import { api, type VoiceItem } from '@/data/api'
 import { filterFoods } from '@/data/search'
 import { useDataStore } from '@/data/store'
@@ -8,7 +8,7 @@ import { haptic } from '@/lib/haptics'
 import { labelError } from '@/lib/labelPhoto'
 import { MAX_SECONDS, startRecording, toWavBase64, type Recording } from '@/lib/voice'
 import { ReviewList } from './ReviewList'
-import { gap, stem, toOption, words, type Option, type Row } from './review'
+import { PREPARATION, findProducts, gap, stem, toOption, words, type Option, type Row } from './review'
 
 type State =
   | { s: 'idle'; error?: string }
@@ -16,8 +16,6 @@ type State =
   | { s: 'busy' }
   | { s: 'review'; heard: string; rows: Row[] }
 
-/** Як приготовано — це враховують калорії, а в назві товару такого слова зазвичай немає. */
-const PREPARATION = /^(?:сух|варен|свіж|сир)(?:а|ий|е|і)$/
 
 /** Готові страви й перероблене: беремо, лише якщо саме це й назвали. */
 const OTHER_FOOD = ['з', 'із', 'зі', 'боул', 'салат', 'копчен', 'сушен', 'чіпс', 'шоколадн']
@@ -52,19 +50,13 @@ function fitsGeneric(f: FoodItem, item: VoiceItem): boolean {
  */
 async function toRow(item: VoiceItem, key: number, signal: AbortSignal): Promise<Row> {
   const mine = filterFoods(useDataStore.getState().foods, item.query).slice(0, 3)
-  const found =
-    item.query.length >= LIMITS.searchQuery.min
-      ? await api
-          .search(item.query, signal)
-          .then((r) => r.results)
-          .catch(() => [])
-      : []
+  const found = await findProducts(item.query, signal)
   const fresh = found.filter((f) => !mine.some((m) => m.id === f.id))
   // найсхожіший — першим; за рівності лишається порядок пошуку (Сільпо перед Novus)
   const fits = item.branded
     ? []
     : fresh.filter((f) => fitsGeneric(f, item)).sort((a, b) => gap(a, item) - gap(b, item)).slice(0, 3)
-  const catalog = fresh.filter((f) => !fits.includes(f)).slice(0, 4).map(toOption)
+  const catalog = fresh.filter((f) => !fits.includes(f)).slice(0, 6).map(toOption)
   const estimate: Option = { source: 'орієнтовно', name: item.name, per100: item.per100 }
   return {
     key,

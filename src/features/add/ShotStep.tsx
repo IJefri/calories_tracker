@@ -1,13 +1,12 @@
 import { Images, LoaderCircle } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { LIMITS, type FoodItem, type MealType } from '@shared/model.js'
+import { type FoodItem, type MealType } from '@shared/model.js'
 import { api, type ShotItem } from '@/data/api'
 import { filterFoods } from '@/data/search'
 import { useDataStore } from '@/data/store'
 import { MAX_SHOTS, compressPhoto, labelError } from '@/lib/labelPhoto'
 import { ReviewList } from './ReviewList'
-import { gap, stem, toOption, words, type Option, type Row } from './review'
-
+import { findProducts, gap, stem, toOption, words, type Option, type Row } from './review'
 
 /** Вибір із галереї: без capture iPhone пропонує «Медіатеку», а не лише камеру. */
 export function GalleryPicker({
@@ -59,13 +58,7 @@ function likeness(f: FoodItem, name: string): number {
  */
 async function toRow(item: ShotItem, key: number, signal: AbortSignal): Promise<Row> {
   const mine = filterFoods(useDataStore.getState().foods, item.query).slice(0, 3)
-  const found =
-    item.query.length >= LIMITS.searchQuery.min
-      ? await api
-          .search(item.query, signal)
-          .then((r) => r.results)
-          .catch(() => [])
-      : []
+  const found = await findProducts(item.query, signal)
   const fresh = found.filter((f) => !mine.some((m) => m.id === f.id))
   const same = (list: FoodItem[]) =>
     list
@@ -76,7 +69,7 @@ async function toRow(item: ShotItem, key: number, signal: AbortSignal): Promise<
   const sameMine = same(mine)
   const sameShop = same(fresh).slice(0, 3)
   const matched = [...sameMine, ...sameShop]
-  const rest = [...mine, ...fresh].filter((f) => !matched.includes(f)).slice(0, 4)
+  const rest = [...mine, ...fresh].filter((f) => !matched.includes(f)).slice(0, 6)
   const screen: Option = {
     source: 'зі скріншота',
     name: item.name,
