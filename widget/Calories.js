@@ -286,12 +286,12 @@ function build(state, family) {
   top.topAlignContent()
   const first = top.addStack()
   first.layoutVertically()
-  first.size = new Size(140, 0)
-  calories(first, data, 135)
-  top.addSpacer(16)
+  first.size = new Size(135, 0)
+  calories(first, data, 130)
+  top.addSpacer(14)
   const second = top.addStack()
   second.layoutVertically()
-  macroRows(second, data, 140)
+  macroRows(second, data, 135)
 
   if (family !== 'medium') {
     widget.addSpacer(8)
