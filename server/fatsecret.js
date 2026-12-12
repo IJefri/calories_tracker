@@ -46,7 +46,7 @@ async function call(params, signal) {
 /** Один елемент FatSecret віддає об'єктом, кілька — масивом. @param {unknown} v */
 const list = (v) => (Array.isArray(v) ? v : v ? [v] : []).map(obj)
 
-/** @param {unknown} s */
+/** @param {unknown} s @returns {string[]} */
 const tokens = (s) => String(s ?? '').toLowerCase().replace(/['’]/g, '').match(/[a-z0-9]+/g) ?? []
 
 const ENGLISH_SCHEMA = {
