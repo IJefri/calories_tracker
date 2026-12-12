@@ -80,17 +80,25 @@ export async function findFatSecret(query, signal) {
   const { brand, item } = await toEnglish(query, signal)
   const wantBrand = tokens(brand)
   const want = tokens(item)
-  if (!wantBrand.length || !want.length) return null
+  if (!wantBrand.length || !want.length) {
+    console.info('fatsecret: not a chain dish', JSON.stringify({ brand, item }))
+    return null
+  }
 
   const found = await call({ method: 'foods.search', search_expression: `${brand} ${item}`, max_results: '30' }, signal)
-  const match = list(obj(found.foods).food)
+  const foods = list(obj(found.foods).food)
+  const match = foods
     .filter((f) => {
       const owner = tokens(f.brand_name)
       const name = tokens(f.food_name)
       return wantBrand.every((w) => owner.includes(w)) && want.every((w) => name.some((t) => t === w || t === `${w}s` || `${t}s` === w))
     })
     .sort((a, b) => tokens(a.food_name).length - tokens(b.food_name).length)[0]
-  if (!match) return null
+  if (!match) {
+    const got = foods.slice(0, 5).map((f) => `${f.brand_name ?? ''}: ${f.food_name}`)
+    console.info('fatsecret: no match', JSON.stringify({ brand, item, total: foods.length, got }))
+    return null
+  }
 
   const food = obj((await call({ method: 'food.get.v6', food_id: String(match.food_id) }, signal)).food)
   // порція з масою в грамах чи мілілітрах; похідні «100 г» (serving_id 0) — лише коли іншої немає
@@ -98,7 +106,10 @@ export async function findFatSecret(query, signal) {
     (s) => Number(s.metric_serving_amount) > 0 && (s.metric_serving_unit === 'g' || s.metric_serving_unit === 'ml'),
   )
   const serving = servings.find((s) => String(s.serving_id) !== '0') ?? servings[0]
-  if (!serving) return null
+  if (!serving) {
+    console.info('fatsecret: no serving with weight', JSON.stringify(food.servings).slice(0, 300))
+    return null
+  }
   const grams = Number(serving.metric_serving_amount)
   /** @param {unknown} v */
   const per100 = (v) => (Number(v) * 100) / grams
