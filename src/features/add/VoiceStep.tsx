@@ -47,21 +47,40 @@ const SOURCE_LABELS: Record<FoodSource, string> = {
 const words = (s: string) => s.toLowerCase().split(/[^\p{L}\d]+/u).filter(Boolean)
 const stem = (w: string) => (w.length > 4 ? w.slice(0, -2) : w.length === 4 ? w.slice(0, 3) : w)
 
+/** Готові страви й перероблене: беремо, лише якщо саме це й назвали. */
+const OTHER_FOOD = ['з', 'із', 'зі', 'боул', 'салат', 'копчен', 'сушен', 'чіпс', 'шоколадн']
+
+/** Наскільки товар схожий на типові значення: 0 — ті самі калорії й БЖВ. */
+function gap(f: FoodItem, item: VoiceItem): number {
+  const rel = (a: number, b: number, min: number) => Math.abs(a - b) / Math.max(b, min)
+  const p = f.per100
+  const q = item.per100
+  return rel(p.kcal, q.kcal, 50) + rel(p.protein, q.protein, 10) + rel(p.fat, q.fat, 10) + rel(p.carbs, q.carbs, 10)
+}
+
 /**
  * Товар із Сільпо чи Novus годиться для названого без марки («гречка», «банан»): усі слова запиту є
- * в назві, головне — на її початку, а калорійність близька до типової. Останнє важливо: для вареної
- * гречки суха крупа з полиці дала б утричі більше калорій.
+ * в назві, головне — на її початку, це не інша страва, а калорії й БЖВ близькі до типових. Останнє
+ * важливо: для вареної гречки суха крупа з полиці дала б утричі більше калорій.
  */
 function fitsGeneric(f: FoodItem, item: VoiceItem): boolean {
   if (f.source !== 'silpo' && f.source !== 'novus') return false
   const name = words(f.name)
-  const stems = words(item.query).map(stem)
+  const query = words(item.query)
+  const stems = query.map(stem)
   const main = stems[0]
   if (!main || !name.slice(0, 2).some((w) => w.startsWith(main))) return false
   if (!stems.every((s) => name.some((w) => w.startsWith(s)))) return false
-  return Math.abs(f.per100.kcal - item.per100.kcal) <= Math.max(item.per100.kcal * 0.3, 20)
+  // короткі слова («з») порівнюємо цілком, довші — як початок слова
+  const has = (list: string[], m: string) => list.some((w) => (m.length > 3 ? w.startsWith(m) : w === m))
+  if (OTHER_FOOD.some((m) => has(name, m) && !has(query, m))) return false
+  const close = (a: number, b: number, min: number) => Math.abs(a - b) <= Math.max(b * 0.35, min)
+  const p = f.per100
+  const q = item.per100
+  return (
+    close(p.kcal, q.kcal, 20) && close(p.protein, q.protein, 4) && close(p.fat, q.fat, 4) && close(p.carbs, q.carbs, 5)
+  )
 }
-
 /**
  * Варіанти для продукту: спершу мої страви. Далі, якщо названо марку, — каталог; якщо ні — схожий товар
  * із Сільпо чи Novus, а коли такого немає — типові значення від Gemini.
@@ -83,9 +102,10 @@ async function toRow(item: VoiceItem, key: number, signal: AbortSignal): Promise
     foodId: f.id,
     shopUrl: f.shopUrl,
   })
-  // найближчий за калорійністю — першим
-  const gap = (f: FoodItem) => Math.abs(f.per100.kcal - item.per100.kcal)
-  const fits = item.branded ? [] : fresh.filter((f) => fitsGeneric(f, item)).sort((a, b) => gap(a) - gap(b)).slice(0, 3)
+  // найсхожіший — першим; за рівності лишається порядок пошуку (Сільпо перед Novus)
+  const fits = item.branded
+    ? []
+    : fresh.filter((f) => fitsGeneric(f, item)).sort((a, b) => gap(a, item) - gap(b, item)).slice(0, 3)
   const catalog = fresh.filter((f) => !fits.includes(f)).slice(0, 4).map(toOption)
   const estimate: Option = { source: 'орієнтовно', name: item.name, per100: item.per100 }
   return {
