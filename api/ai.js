@@ -16,7 +16,7 @@
 import { lookupDish } from '../server/dish.js'
 import { fatSecretConfigured } from '../server/fatsecret.js'
 import { geminiConfigured, geminiJson } from '../server/gemini.js'
-import { GROQ_TEXT_MODEL, GROQ_VISION_MODEL, groqConfigured, groqJson, groqTranscribe } from '../server/groq.js'
+import { GROQ_VISION_MODEL, groqConfigured, groqJson, groqTextJson, groqTranscribe } from '../server/groq.js'
 import { HttpError, handler, readJson, send } from '../server/http.js'
 import { KEYS, parseStored, redis } from '../server/store.js'
 import { LIMITS, normalizeQuery } from '../shared/model.js'
@@ -282,20 +282,23 @@ function audioOf(body) {
 const TOTAL_MS = 56_000
 /** Коли є запасний Groq, на Gemini відводимо менше, щоб йому лишився час. */
 const GEMINI_WITH_BACKUP_MS = 40_000
+/** Голос Gemini зазвичай розбирає за кілька секунд — довго не чекаємо. */
+const VOICE_GEMINI_MS = 20_000
 
 /**
  * Спершу Gemini; не відповів чи вичерпав ліміт — Groq (якщо є ключ).
  * @param {Parameters<typeof geminiJson>[0]} request
  * @param {(signal: AbortSignal) => Promise<unknown>} backup
  * @param {boolean} onlyBackup — одразу Groq (перевірка запасного шляху)
+ * @param {number} [geminiMs]
  */
-async function withBackup(request, backup, onlyBackup) {
+async function withBackup(request, backup, onlyBackup, geminiMs = GEMINI_WITH_BACKUP_MS) {
   if (!groqConfigured()) return geminiJson(request)
   const started = Date.now()
   let failure
   if (!onlyBackup) {
     try {
-      return await geminiJson({ ...request, timeoutMs: GEMINI_WITH_BACKUP_MS })
+      return await geminiJson({ ...request, timeoutMs: geminiMs })
     } catch (err) {
       failure = err
     }
@@ -331,7 +334,7 @@ export default handler(['GET', 'POST'], async (req, res) => {
     if (cached) return send(res, 200, obj(cached))
     const left = await takeCall(r)
     const { failed, ...dish } = await lookupDish(dishQuery)
-    if (!failed) await r.set(key, dish, { ex: dish.item && dish.via === 'web' ? DISH_TTL_SEC : DISH_SHORT_TTL_SEC })
+    if (!failed && dish.item) await r.set(key, dish, { ex: dish.via === 'web' ? DISH_TTL_SEC : DISH_SHORT_TTL_SEC })
     return send(res, 200, { ...dish, left })
   }
   if (body.action === 'voice') {
@@ -352,18 +355,17 @@ export default handler(['GET', 'POST'], async (req, res) => {
       async (signal) => {
         const heard = await groqTranscribe({ data: audio.data, signal })
         if (!heard) return { heard: '', items: [] }
-        const out = await groqJson({
+        const out = await groqTextJson({
           system: VOICE_SYSTEM,
           content: `Розшифровка запису: «${heard}». Запиши, що людина з’їла.`,
           schema: VOICE_SCHEMA,
-          model: GROQ_TEXT_MODEL,
-          reasoning: 'low',
           maxTokens: 3000,
           signal,
         })
         return { ...obj(out), heard }
       },
       body.provider === 'groq',
+      VOICE_GEMINI_MS,
     )
     return send(res, 200, { voice: sanitizeVoice(raw), left })
   }

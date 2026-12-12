@@ -117,6 +117,30 @@ export async function groqJson({ system, content, schema, model, reasoning, maxT
   }
 }
 
+/** Моделі для запасного розбору тексту: денний ліміт у кожної свій, а пошук в інтернеті з'їдає gpt-oss. */
+const TEXT_CHAIN = /** @type {const} */ ([
+  { model: GROQ_TEXT_MODEL, reasoning: 'low' },
+  { model: GROQ_VISION_MODEL, reasoning: 'none' },
+  { model: 'openai/gpt-oss-20b', reasoning: 'low' },
+])
+
+/**
+ * groqJson для тексту: модель вичерпала ліміт чи зірвалась — пробуємо наступну.
+ * @param {Omit<Parameters<typeof groqJson>[0], 'model' | 'reasoning'>} opts
+ * @returns {Promise<unknown>}
+ */
+export async function groqTextJson(opts) {
+  let failure
+  for (const next of TEXT_CHAIN) {
+    try {
+      return await groqJson({ ...opts, ...next })
+    } catch (err) {
+      failure = err
+    }
+  }
+  throw failure
+}
+
 /**
  * Відповідь із пошуком в інтернеті. Зі структурованою відповіддю пошук несумісний, тож повертаємо текст.
  * @param {{ system: string, content: string, model: string, signal?: AbortSignal, fetchImpl?: typeof fetch }} opts
