@@ -9,8 +9,11 @@ const API = 'https://api.groq.com/openai/v1'
 const SPEECH_MODEL = 'whisper-large-v3'
 export const GROQ_TEXT_MODEL = 'openai/gpt-oss-120b'
 export const GROQ_VISION_MODEL = 'qwen/qwen3.8-27b'
-/** Модель із вбудованим пошуком в інтернеті (console.groq.com/docs/tool-use/built-in-tools/browser-search). */
-const SEARCH_MODEL = 'openai/gpt-oss-120b'
+/**
+ * Моделі з вбудованим пошуком в інтернеті (console.groq.com/docs/tool-use/built-in-tools/browser-search).
+ * Один пошук з'їдає майже весь безкоштовний ліміт токенів за хвилину, а ліміт у кожної моделі свій.
+ */
+export const SEARCH_MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']
 
 export const groqConfigured = () => Boolean(process.env.GROQ_API_KEY)
 
@@ -96,17 +99,17 @@ export async function groqJson({ system, content, schema, model, reasoning, maxT
 
 /**
  * Відповідь із пошуком в інтернеті. Зі структурованою відповіддю пошук несумісний, тож повертаємо текст.
- * @param {{ system: string, content: string, signal?: AbortSignal, fetchImpl?: typeof fetch }} opts
+ * @param {{ system: string, content: string, model: string, signal?: AbortSignal, fetchImpl?: typeof fetch }} opts
  * @returns {Promise<string>}
  */
-export async function groqSearch({ system, content, signal, fetchImpl = fetch }) {
+export async function groqSearch({ system, content, model, signal, fetchImpl = fetch }) {
   const out = await call(
     '/chat/completions',
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: SEARCH_MODEL,
+        model,
         messages: [
           { role: 'system', content: system },
           { role: 'user', content },

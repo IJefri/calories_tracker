@@ -9,7 +9,7 @@ import { haptic } from '@/lib/haptics'
 import { labelError } from '@/lib/labelPhoto'
 import { MAX_SECONDS, startRecording, toWavBase64, type Recording } from '@/lib/voice'
 import { ReviewList } from './ReviewList'
-import { findProducts, toOption, type Option, type Row } from './review'
+import { dishSource, findProducts, toOption, type Option, type Row } from './review'
 
 type State =
   | { s: 'idle'; error?: string }
@@ -23,6 +23,7 @@ type State =
  * Без марки («гречка», «банан») ще й калорії та БЖВ мають бути близькі до типових (для вареної гречки
  * суха крупа дала б утричі більше), а довідник простих продуктів — попереду магазинних. Коли такого
  * немає — типові значення від Gemini з тією назвою, яку сказали; схожі лишаються нижче.
+ * Страву закладу (чи марку, якої немає в каталогах) шукає ШІ в інтернеті — вона тоді перша.
  */
 async function toRow(item: VoiceItem, key: number, signal: AbortSignal): Promise<Row> {
   const mine = filterFoods(useDataStore.getState().foods, item.query).slice(0, 3)
@@ -39,18 +40,28 @@ async function toRow(item: VoiceItem, key: number, signal: AbortSignal): Promise
         nutritionGap(a.item.per100, item.per100) - nutritionGap(b.item.per100, item.per100),
     )
   }
-  const first: FoodItem[] = good.slice(0, 3).map((r) => r.item)
+  // у закладі магазинний товар із тією ж назвою — не те, що з'їли
+  const first: FoodItem[] = item.place ? [] : good.slice(0, 3).map((r) => r.item)
+  const dish = !mine.length && (item.place || (item.branded && !first.length)) ? await findDish(item, signal) : null
   const others = ranked.map((r) => r.item).filter((f) => !first.includes(f))
   const estimate: Option = { source: 'орієнтовно', name: item.name, per100: item.per100 }
   return {
     key,
     item,
-    grams: String(item.grams),
-    options: [...mine.map(toOption), ...first.map(toOption), estimate, ...others.slice(0, 8).map(toOption)],
+    // вагу не назвали — беремо порцію закладу
+    grams: String((!item.amountSaid && dish?.portion) || item.grams),
+    options: [...mine.map(toOption), ...(dish ? [dish.option] : []), ...first.map(toOption), estimate, ...others.slice(0, 8).map(toOption)],
     selected: 0,
     on: true,
   }
 }
+async function findDish({ name, place }: VoiceItem, signal: AbortSignal): Promise<{ option: Option; portion: number | null } | null> {
+  const query = place && !name.toLowerCase().includes(place.toLowerCase()) ? `${place} ${name}` : name
+  const dish = await api.findDish(query, signal).catch(() => null)
+  if (!dish?.item) return null
+  return { option: { ...toOption(dish.item), source: dishSource(dish) }, portion: dish.item.servingGrams }
+}
+
 function micError(err: unknown): string {
   if (err instanceof DOMException && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) {
     return 'Немає доступу до мікрофона — дозволь його для цього сайту в налаштуваннях.'

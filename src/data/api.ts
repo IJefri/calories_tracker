@@ -9,6 +9,8 @@ export interface VoiceItem {
   name: string
   query: string
   branded: boolean
+  /** Заклад, звідки їжа («McDonald’s», «Сінабон»), або порожньо */
+  place: string
   /** Кількість, як сказано («2 штуки») */
   amount: string
   amountSaid: boolean
@@ -20,6 +22,14 @@ export interface VoiceItem {
 export interface VoiceReading {
   heard: string
   items: VoiceItem[]
+}
+
+/** Страва закладу, знайдена ШІ (api/ai.js, action 'dish'). */
+export interface Dish {
+  item: FoodItem | null
+  /** 'web' — цифри з інтернету, 'memory' — оцінка з пам'яті ШІ */
+  via: 'web' | 'memory'
+  sourceUrl: string | null
 }
 
 /** Продукт зі скріншота чи фото з галереї. */
@@ -220,6 +230,10 @@ export const api = {
       ...(signal ? { signal } : {}),
       timeoutMs: 60_000,
     }),
+
+  /** Страва закладу чи товар, якого немає в каталогах: ШІ шукає в інтернеті. */
+  findDish: (query: string, signal?: AbortSignal) =>
+    request<Dish>('POST', '/api/ai', { action: 'dish', query }, { ...(signal ? { signal } : {}), timeoutMs: 60_000 }),
 
   /** Продукт за штрихкодом (сканер): ті самі джерела, перший знайдений; [] — ніде немає. */
   searchEan: (ean: string, signal?: AbortSignal) =>

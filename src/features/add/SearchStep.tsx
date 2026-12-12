@@ -1,15 +1,18 @@
-import { Camera, ChevronRight, History, Images, LoaderCircle,Mic, PencilLine, RotateCcw, ScanBarcode, Search, X } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { Camera, ChevronRight, Globe, History, Images, LoaderCircle,Mic, PencilLine, RotateCcw, ScanBarcode, Search, X } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { LIMITS, type FoodItem } from '@shared/model.js'
+import { api, type Dish } from '@/data/api'
 import { Button } from '@/components/ui/Button'
 import { SheetFooter } from '@/components/ui/Modal'
 import { filterFoods, usePublicSearch } from '@/data/search'
 import { loadDay, useDataStore, useDay, useFoods } from '@/data/store'
 import { addDays } from '@/lib/date'
 import { cn } from '@/lib/cn'
+import { labelError } from '@/lib/labelPhoto'
 import { useUiStore } from '@/store/ui'
 import { FoodRow } from './FoodRow'
 import { LabelPhotoButton } from './LabelPhoto'
+import { dishSource } from './review'
 import { GalleryPicker } from './ShotStep'
 
 interface SearchStepProps {
@@ -202,6 +205,7 @@ export function SearchStep({ query, onQuery, onPick, onManual, onScan, onPhoto, 
 
       {searching && (
         <Section title="Публічний пошук" count={pub.status === 'done' ? pub.results.length : undefined}>
+          <AiLookup key={query.trim().toLowerCase()} query={query.trim()} onPick={onPick} />
           {pub.status === 'loading' && (
             <Hint>
               <LoaderCircle className="size-4 animate-spin" /> Шукаємо…
@@ -231,6 +235,55 @@ export function SearchStep({ query, onQuery, onPick, onManual, onScan, onPhoto, 
         </Button>
       </SheetFooter>
     </div>
+  )
+}
+
+type Lookup = { s: 'idle' } | { s: 'busy' } | { s: 'done'; dish: Dish } | { s: 'error'; error: string }
+
+/** Заклади (McDonald’s, Сінабон) у каталогах магазинів не живуть — кнопка просить ШІ знайти в інтернеті. */
+function AiLookup({ query, onPick }: { query: string; onPick: (item: FoodItem) => void }) {
+  const [state, setState] = useState<Lookup>({ s: 'idle' })
+  const request = useRef<AbortController | null>(null)
+  // новий запит — новий компонент (key), старий пошук скасовуємо
+  useEffect(() => () => request.current?.abort(), [])
+
+  const find = async () => {
+    const ctrl = new AbortController()
+    request.current = ctrl
+    setState({ s: 'busy' })
+    try {
+      const dish = await api.findDish(query, ctrl.signal)
+      if (!ctrl.signal.aborted) setState({ s: 'done', dish })
+    } catch (err) {
+      if (!ctrl.signal.aborted) setState({ s: 'error', error: labelError(err) })
+    }
+  }
+
+  if (state.s === 'busy') {
+    return (
+      <Hint>
+        <LoaderCircle className="size-4 animate-spin" /> ШІ шукає в інтернеті…
+      </Hint>
+    )
+  }
+  if (state.s === 'done' && state.dish.item) {
+    return (
+      <>
+        <ul>
+          <FoodRow item={state.dish.item} onPick={onPick} />
+        </ul>
+        <p className="px-2 pb-2 text-xs text-muted">{dishSource(state.dish)} — перевірте цифри перед додаванням</p>
+      </>
+    )
+  }
+  return (
+    <>
+      {state.s === 'done' && <Hint>ШІ не знайшов такої страви</Hint>}
+      {state.s === 'error' && <Hint>{state.error}</Hint>}
+      <button type="button" onClick={() => void find()} className="mb-1 flex items-center gap-2 rounded-2xl px-2 py-2.5 text-left text-sm font-bold text-primary active:bg-elevated">
+        <Globe className="size-5 shrink-0" /> Знайти в інтернеті (заклади, меню)
+      </button>
+    </>
   )
 }
 

@@ -9,7 +9,8 @@ import { LIMITS } from '../shared/model.js'
 import { round1 } from '../shared/nutrition.js'
 import { obj, str } from '../shared/validate.js'
 import { geminiJson } from './gemini.js'
-import { groqConfigured, groqSearch } from './groq.js'
+import { SEARCH_MODELS, groqConfigured, groqSearch } from './groq.js'
+import { HttpError } from './http.js'
 
 /** @typedef {import('../shared/model.js').FoodItem} FoodItem */
 /** @typedef {{ item: FoodItem | null, via: 'web' | 'memory', sourceUrl: string | null }} Dish */
@@ -110,13 +111,19 @@ export function toDish(raw) {
 export async function lookupDish(query) {
   let searched = false
   if (groqConfigured()) {
-    try {
-      const text = await groqSearch({ system: WEB_SYSTEM, content: query, signal: AbortSignal.timeout(WEB_MS) })
-      searched = true
-      const dish = toDish(parseAnswer(text))
-      if (dish) return { ...dish, via: 'web' }
-    } catch {
-      console.error('dish web search failed')
+    const signal = AbortSignal.timeout(WEB_MS) // один строк на обидві моделі
+    for (const model of SEARCH_MODELS) {
+      try {
+        const text = await groqSearch({ system: WEB_SYSTEM, content: query, model, signal })
+        searched = true
+        const dish = toDish(parseAnswer(text))
+        if (dish) return { ...dish, via: 'web' }
+        break
+      } catch (err) {
+        console.error('dish web search failed', model)
+        // наступна модель — лише коли в цієї вичерпано ліміт
+        if (!(err instanceof HttpError && err.status === 429)) break
+      }
     }
   }
   try {
