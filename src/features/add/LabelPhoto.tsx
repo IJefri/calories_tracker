@@ -3,20 +3,23 @@ import { useCallback, useEffect, useEffectEvent, useState, type ReactNode } from
 import { Button } from '@/components/ui/Button'
 import { type LabelReading } from '@/data/api'
 import { cn } from '@/lib/cn'
-import { labelError, readLabelPhoto, useAiConfigured } from '@/lib/labelPhoto'
+import { MAX_SHOTS, isScreenshot, labelError, readLabelPhoto, useAiConfigured } from '@/lib/labelPhoto'
 import { useUiStore } from '@/store/ui'
 
 /**
- * Кнопка «сфотографувати»: прихований input із capture — на телефоні одразу системна камера
- * (у PWA на iPhone це надійніше за getUserMedia), на ПК — вибір файлу.
+ * Кнопка «фото»: прихований input без capture — iPhone сам пропонує «Зняти фото» або «Медіатеку»
+ * (системна камера в PWA надійніша за getUserMedia), на ПК — вибір файлу.
  */
 export function PhotoPicker({
   onFile,
+  onShots,
   label,
   className,
   children,
 }: {
   onFile: (file: File) => void
+  /** Якщо задано: скріншоти й кілька зображень ідуть сюди (список продуктів), а не в читання етикетки */
+  onShots?: ((files: File[]) => void) | undefined
   label: string
   className?: string | undefined
   children: ReactNode
@@ -27,12 +30,16 @@ export function PhotoPicker({
       <input
         type="file"
         accept="image/*"
-        capture="environment"
+        multiple={onShots !== undefined}
         className="sr-only"
         onChange={(e) => {
-          const file = e.target.files?.[0]
+          const files = Array.from(e.target.files ?? []).slice(0, MAX_SHOTS)
           e.target.value = '' // те саме фото ще раз — теж спрацює
-          if (file) onFile(file)
+          const first = files[0]
+          if (!first) return
+          if (!onShots) onFile(first)
+          else if (files.length > 1) onShots(files)
+          else void isScreenshot(first).then((shot) => (shot ? onShots(files) : onFile(first)))
         }}
       />
     </label>
@@ -45,11 +52,13 @@ const NOT_CONFIGURED =
 /** Кнопка фото етикетки: є завжди; без ключа Gemini на сервері — замість камери підказка, як увімкнути. */
 export function LabelPhotoButton({
   onFile,
+  onShots,
   label,
   className,
   children,
 }: {
   onFile: (file: File) => void
+  onShots?: ((files: File[]) => void) | undefined
   label: string
   className?: string
   children: ReactNode
@@ -69,7 +78,7 @@ export function LabelPhotoButton({
     )
   }
   return (
-    <PhotoPicker onFile={onFile} label={label} className={className}>
+    <PhotoPicker onFile={onFile} onShots={onShots} label={label} className={className}>
       {children}
     </PhotoPicker>
   )

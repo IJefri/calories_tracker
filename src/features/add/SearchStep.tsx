@@ -83,7 +83,8 @@ export function SearchStep({ query, onQuery, onPick, onManual, onScan, onPhoto, 
           )}
           <LabelPhotoButton
             onFile={onPhoto}
-            label="Сфотографувати етикетку або товар"
+            onShots={onShots}
+            label="Сфотографувати або вибрати з галереї"
             className="flex size-[43px] shrink-0 items-center justify-center rounded-[10px] bg-primary/15 text-primary active:bg-primary/25"
           >
             <Camera className="size-6" />

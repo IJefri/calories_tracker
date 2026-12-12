@@ -4,12 +4,10 @@ import { LIMITS, type FoodItem, type MealType } from '@shared/model.js'
 import { api, type ShotItem } from '@/data/api'
 import { filterFoods } from '@/data/search'
 import { useDataStore } from '@/data/store'
-import { compressPhoto, labelError } from '@/lib/labelPhoto'
+import { MAX_SHOTS, compressPhoto, labelError } from '@/lib/labelPhoto'
 import { ReviewList } from './ReviewList'
 import { gap, stem, toOption, words, type Option, type Row } from './review'
 
-/** Скільки зображень беремо за раз (довгий кошик — кілька скріншотів). */
-const MAX_SHOTS = 4
 
 /** Вибір із галереї: без capture iPhone пропонує «Медіатеку», а не лише камеру. */
 export function GalleryPicker({

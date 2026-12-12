@@ -9,6 +9,19 @@ import { ApiError, NetworkError, api, type LabelReading } from '@/data/api'
 const MAX_SIDE = 1600
 const QUALITY = 0.85
 
+/** Скільки зображень беремо з галереї за раз (довгий кошик — кілька скріншотів). */
+export const MAX_SHOTS = 4
+
+/** Скріншот чи знімок: скріншоти iPhone — PNG і витягнуті (понад 2:1), фото з камери — 4:3 чи 16:9. */
+export async function isScreenshot(file: Blob): Promise<boolean> {
+  if (file.type === 'image/png') return true
+  const bitmap = await createImageBitmap(file).catch(() => null)
+  if (!bitmap) return false
+  const ratio = bitmap.height / bitmap.width
+  bitmap.close()
+  return ratio > 1.9
+}
+
 /** Фото не вдалося обробити на телефоні (ще до запиту на сервер). */
 export class PhotoError extends Error {
   constructor(reason: string) {
