@@ -5,6 +5,7 @@ import { MEAL_LABELS, MEAL_TYPES, type FoodItem, type MealType } from '@shared/m
 import type { LabelReading } from '@/data/api'
 import { Segmented } from '@/components/ui/Segmented'
 import { haptic } from '@/lib/haptics'
+import { useUiStore } from '@/store/ui'
 import { FoodEditor } from '../foods/FoodEditor'
 import { ManualStep } from './ManualStep'
 import { LabelStep } from './LabelPhoto'
@@ -120,6 +121,11 @@ export function AddFoodSheet({ initialMeal, onDone }: { initialMeal: MealType; o
             <LabelStep
               file={step.file}
               onRead={(prefill) => go({ type: 'manual', prefill })}
+              onProduct={(found) => {
+                setQuery(found)
+                useUiStore.getState().showToast(`Схоже на: ${found}`, { tone: 'info' })
+                go({ type: 'search' })
+              }}
               onManual={() => go({ type: 'manual' })}
             />
           )}

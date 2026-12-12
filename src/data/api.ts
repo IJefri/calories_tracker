@@ -13,6 +13,8 @@ export interface LabelReading {
   packageGrams: number | null
   confidence: 'high' | 'medium' | 'low'
   note: string
+  /** Запит для пошуку товару в каталогах — коли на фото упаковка без таблиці */
+  query: string
 }
 
 

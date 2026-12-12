@@ -22,7 +22,10 @@ import { obj, str } from '../shared/validate.js'
  *   found: boolean, name: string, brand: string | null,
  *   per100: { kcal: number, protein: number, fat: number, carbs: number } | null,
  *   packageGrams: number | null, confidence: 'high' | 'medium' | 'low', note: string,
+ *   query: string,
  * }} LabelReading
+ *
+ * query — запит для пошуку товару в каталогах, коли на фото сама упаковка без таблиці.
  */
 
 const DAILY_LIMIT = Math.max(1, Number(process.env.AI_DAILY_LIMIT) || 20)
@@ -62,18 +65,24 @@ const LABEL_SCHEMA = {
     package_grams: { type: 'number', description: 'маса нетто упаковки в г (мл як г); 0, якщо не видно' },
     confidence: { type: 'string', enum: ['high', 'medium', 'low'], description: 'наскільки чітко прочитано цифри' },
     note: { type: 'string', description: 'коротко, що перераховано чи чого не видно; українською; або порожньо' },
+    search_query: {
+      type: 'string',
+      description: 'запит для пошуку цього товару в українському інтернет-магазині: вид продукту, торгова марка, смак чи жирність; 2–5 слів; порожньо, якщо товар не впізнати',
+    },
   },
-  required: ['found', 'name', 'brand', 'kcal_100g', 'protein_100g', 'fat_100g', 'carbs_100g', 'package_grams', 'confidence', 'note'],
+  required: ['found', 'name', 'brand', 'kcal_100g', 'protein_100g', 'fat_100g', 'carbs_100g', 'package_grams', 'confidence', 'note', 'search_query'],
 }
 
 const LABEL_SYSTEM = `Ти читаєш етикетки харчових продуктів для щоденника калорій.
-На фото — таблиця харчової (енергетичної) цінності або текст на звороті упаковки, будь-якою мовою.
+На фото — таблиця харчової (енергетичної) цінності, текст на звороті упаковки або сам товар (лицьова сторона), будь-якою мовою.
+Завжди, коли товар можна впізнати, заповни name, brand і search_query (напр. «йогурт Галичина персик»).
+Якщо на фото упаковка без таблиці: found: false, калорії й БЖВ — 0, не вгадуй їх; масу нетто, якщо видно, — у package_grams.
 Поверни значення НА 100 г (для напоїв — на 100 мл):
 - якщо вказано лише кДж — переведи в ккал (кДж / 4,184);
 - якщо цифри лише на порцію — перерахуй на 100 г за масою порції; якщо маси порції не видно — found: false;
 - якщо якогось показника немає (напр. жирів) — 0;
 - маса нетто упаковки (напр. «Маса нетто 400 г», «0,5 л») — package_grams, інакше 0.
-Не вигадуй: якщо харчової цінності на фото не видно чи не розібрати — found: false, решта 0 і порожні рядки.
+Не вигадуй: якщо харчової цінності на фото не видно чи не розібрати — found: false і 0 у калоріях та БЖВ.
 confidence: high — цифри чіткі; medium — щось довелося перераховувати чи частина розмита; low — сумніваєшся.`
 
 /** Число в межах або 0. @param {unknown} v @param {number} max */
@@ -101,6 +110,7 @@ export function sanitizeLabel(raw) {
     packageGrams: pack >= LIMITS.grams.min ? pack : null,
     confidence,
     note: str(o.note, 300),
+    query: str(o.search_query, LIMITS.searchQuery.max),
   }
 }
 
@@ -128,7 +138,7 @@ export default handler(['GET', 'POST'], async (req, res) => {
   const raw = await geminiJson({
     system: LABEL_SYSTEM,
     input: [
-      { type: 'text', text: 'Прочитай харчову цінність з цієї етикетки.' },
+      { type: 'text', text: 'Прочитай харчову цінність з етикетки або впізнай товар на фото.' },
       { type: 'image', data: image.data, mime_type: image.mime },
     ],
     schema: LABEL_SCHEMA,

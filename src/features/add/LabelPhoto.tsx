@@ -79,10 +79,13 @@ export function LabelPhotoButton({
 export function LabelStep({
   file,
   onRead,
+  onProduct,
   onManual,
 }: {
   file: File
   onRead: (label: LabelReading) => void
+  /** На фото упаковка без таблиці, але товар упізнано — шукаємо його в каталогах */
+  onProduct: (query: string) => void
   onManual: () => void
 }) {
   // «Інше фото» — новий зчитувач (key): свій прев'ю, свій запит, без скидання стану в ефекті
@@ -92,6 +95,7 @@ export function LabelStep({
       key={shot.n}
       file={shot.file}
       onRead={onRead}
+      onProduct={onProduct}
       onManual={onManual}
       onRetake={(f) => setShot((s) => ({ file: f, n: s.n + 1 }))}
     />
@@ -101,16 +105,19 @@ export function LabelStep({
 function LabelReader({
   file,
   onRead,
+  onProduct,
   onManual,
   onRetake,
 }: {
   file: File
   onRead: (label: LabelReading) => void
+  onProduct: (query: string) => void
   onManual: () => void
   onRetake: (file: File) => void
 }) {
   const [error, setError] = useState<string | null>(null)
   const done = useEffectEvent((label: LabelReading) => onRead(label))
+  const found = useEffectEvent((query: string) => onProduct(query))
 
   useEffect(() => {
     const ctrl = new AbortController()
@@ -118,7 +125,8 @@ function LabelReader({
       .then((label) => {
         if (ctrl.signal.aborted) return
         if (label.found) done(label)
-        else setError('Не бачу харчової цінності на фото — сфотографуй таблицю ближче й рівніше.')
+        else if (label.query) found(label.query)
+        else setError('Не впізнав товар і не бачу харчової цінності — сфотографуй ближче й рівніше.')
       })
       .catch((err: unknown) => {
         if (!ctrl.signal.aborted) setError(labelError(err))
@@ -143,7 +151,7 @@ function LabelReader({
         {!error && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/55 text-sm text-white">
             <LoaderCircle className="size-7 animate-spin" />
-            Gemini читає етикетку…
+            Gemini дивиться на фото…
           </div>
         )}
       </div>
@@ -165,7 +173,7 @@ function LabelReader({
         </>
       ) : (
         <p className="text-sm text-muted">
-          Шукаємо таблицю «Харчова цінність»: калорії й БЖВ на 100 г, масу упаковки. Займає кілька секунд.
+          Таблицю «Харчова цінність» прочитаємо, а якщо на фото сама упаковка — знайдемо товар. Займає до пів хвилини.
         </p>
       )}
     </div>

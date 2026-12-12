@@ -131,8 +131,12 @@ test('ai: Gemini впав або відповів не JSON — 502', async () =
 test('етикетка: відповідь моделі очищується — межі, «не знайдено», впевненість', () => {
   // нічого не видно — found: false, без цифр
   assert.deepEqual(sanitizeLabel({ found: false, kcal_100g: 0 }), {
-    found: false, name: '', brand: null, per100: null, packageGrams: null, confidence: 'low', note: '',
+    found: false, name: '', brand: null, per100: null, packageGrams: null, confidence: 'low', note: '', query: '',
   })
+  // упаковка без таблиці: калорій немає, але є запит для пошуку товару
+  const front = sanitizeLabel({ found: false, search_query: '  йогурт   Галичина персик ' })
+  assert.equal(front.found, false)
+  assert.equal(front.query, 'йогурт Галичина персик')
   // «знайдено», але без калорій — не віримо
   assert.equal(sanitizeLabel({ ...LABEL_REPLY, kcal_100g: 0 }).found, false)
   // нереальні значення відкидаються в 0, вага упаковки поза межами — немає
