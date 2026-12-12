@@ -330,8 +330,8 @@ export default handler(['GET', 'POST'], async (req, res) => {
     const cached = parseStored(await r.get(key))
     if (cached) return send(res, 200, obj(cached))
     const left = await takeCall(r)
-    const dish = await lookupDish(dishQuery)
-    await r.set(key, dish, { ex: dish.item && dish.via === 'web' ? DISH_TTL_SEC : DISH_SHORT_TTL_SEC })
+    const { failed, ...dish } = await lookupDish(dishQuery)
+    if (!failed) await r.set(key, dish, { ex: dish.item && dish.via === 'web' ? DISH_TTL_SEC : DISH_SHORT_TTL_SEC })
     return send(res, 200, { ...dish, left })
   }
   if (body.action === 'voice') {

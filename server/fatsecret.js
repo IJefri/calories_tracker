@@ -39,7 +39,7 @@ function signed(params) {
 async function call(params, signal) {
   const res = await fetch(`${API}?${signed(params)}`, { signal })
   const body = obj(await res.json().catch(() => null))
-  if (!res.ok || body.error) throw new Error(`fatsecret ${res.status} ${JSON.stringify(body.error ?? '').slice(0, 200)}`)
+  if (!res.ok || body.error) throw new Error(`fatsecret ${res.status} code ${Number(obj(body.error).code) || 0}`)
   return body
 }
 

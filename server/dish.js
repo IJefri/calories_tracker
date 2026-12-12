@@ -116,9 +116,10 @@ export function toDish(raw) {
 /**
  * Кидає помилку ШІ, лише якщо не відповів ніхто.
  * @param {string} query
- * @returns {Promise<Dish>}
+ * @returns {Promise<Dish & { failed?: boolean }>} failed — FatSecret не відповів: таке не кешуємо
  */
 export async function lookupDish(query) {
+  let failed = false
   // спершу FatSecret: цифри з бази, а не з довільної сторінки
   if (fatSecretConfigured()) {
     try {
@@ -127,8 +128,14 @@ export async function lookupDish(query) {
       if (dish) return { item: dish.item, sourceUrl: dish.sourceUrl, via: 'fatsecret' }
     } catch (err) {
       console.error('fatsecret lookup failed', err instanceof Error ? err.message : err)
+      failed = true
     }
   }
+  return { ...(await lookupElsewhere(query)), failed }
+}
+
+/** Без FatSecret: пошук в інтернеті, далі пам'ять ШІ. @param {string} query @returns {Promise<Dish>} */
+async function lookupElsewhere(query) {
   let searched = false
   if (groqConfigured()) {
     const signal = AbortSignal.timeout(WEB_MS) // один строк на обидві моделі
