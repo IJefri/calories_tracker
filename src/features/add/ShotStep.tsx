@@ -41,9 +41,12 @@ export function GalleryPicker({
 
 const percent = (s: string) => /(\d+(?:[.,]\d+)?)\s*%/.exec(s)?.[1]?.replace(',', '.')
 
+/** Корінь для порівняння назв: коротший, ніж для пошуку, щоб «ванільний» збігся з «ванілі». */
+const root = (w: string) => (w.length > 5 ? w.slice(0, 5) : stem(w))
+
 /** Частка слів із назви на зображенні, які є в назві товару (0…1); інша жирність — штраф. */
 function likeness(f: FoodItem, name: string): number {
-  const want = [...new Set(words(name).filter((w) => w.length > 2).map(stem))]
+  const want = [...new Set(words(name).filter((w) => w.length > 2).map(root))]
   if (!want.length) return 0
   const have = words(f.name)
   const share = want.filter((s) => have.some((w) => w.startsWith(s))).length / want.length
