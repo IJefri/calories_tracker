@@ -48,6 +48,10 @@ const MEMORY_SYSTEM = `${RULES}
 const WEB_MS = 30_000
 const MEMORY_MS = 24_000
 
+/** Борошняна страва без вуглеводів — це пропущені цифри, а не продукт. */
+const DOUGH = /булоч|пончик|донат|круасан|печив|торт|тістеч|кекс|маф[іи]н|вафл|млинц|пиріг|піц|бургер/i
+const MIN_DOUGH_CARBS = 10
+
 /** JSON із тексту відповіді (модель могла додати слова довкола). @param {string} text @returns {unknown} */
 export function parseAnswer(text) {
   const from = text.indexOf('{')
@@ -82,6 +86,7 @@ export function toDish(raw) {
   }
   const title = str(o.name, LIMITS.nameLength)
   if (!title || per100.kcal <= 0 || suspicious(per100)) return null
+  if (DOUGH.test(title) && per100.carbs < MIN_DOUGH_CARBS) return null
   const place = str(o.place, LIMITS.brandLength)
   const said = words(title)
   const full = place && !words(place).every((w) => said.includes(w)) ? `${title} (${place})` : title
@@ -121,7 +126,7 @@ export async function lookupDish(query) {
         searched = true
         const dish = toDish(parseAnswer(text))
         if (dish && !dish.russian) return { item: dish.item, sourceUrl: dish.sourceUrl, via: 'web' }
-        break
+        // не знайшла чи цифри непридатні — хай пошукає друга модель
       } catch {
         // ліміт за хвилину чи зірваний пошук (output_parse_failed) — пробуємо другу модель
         console.error('dish web search failed', model)
