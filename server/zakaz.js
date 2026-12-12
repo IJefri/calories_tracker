@@ -15,8 +15,11 @@ import { USER_AGENT } from './off.js'
 
 /** @typedef {import('../shared/model.js').FoodItem} FoodItem */
 
-/** Київські магазини мереж: Novus Retroville і Auchan (найширший асортимент у своїй мережі). */
-const STORES = { novus: '48201031', zakaz: '48246401' }
+/**
+ * Київські магазини мереж: Novus Retroville і Auchan (найширший асортимент у своїй мережі), а ще
+ * ЕкоМаркет і Космос — там бувають товари, яких немає в перших двох.
+ */
+const STORES = { novus: '48201031', zakaz: '48246401', ekomarket: '482800030', cosmos: '48225531' }
 /** @typedef {keyof typeof STORES} ZakazSource */
 /** Беремо з запасом: пошук неточний, тож пересортовуємо самі. */
 const PER_PAGE = 40
@@ -39,7 +42,9 @@ function kcalOf(v) {
  * @param {ZakazSource} [source]
  * @returns {FoodItem | null}
  */
-export function normalizeZakaz(product, source = 'zakaz') {
+export function normalizeZakaz(product, store = 'zakaz') {
+  // окрім Novus, усі мережі показуємо як Zakaz.ua
+  const source = store === 'novus' ? /** @type {const} */ ('novus') : /** @type {const} */ ('zakaz')
   const p = obj(product)
   const nf = obj(p.nutrition_facts)
 

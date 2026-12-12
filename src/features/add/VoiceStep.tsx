@@ -8,7 +8,7 @@ import { haptic } from '@/lib/haptics'
 import { labelError } from '@/lib/labelPhoto'
 import { MAX_SECONDS, startRecording, toWavBase64, type Recording } from '@/lib/voice'
 import { ReviewList } from './ReviewList'
-import { PREPARATION, findProducts, gap, stem, toOption, words, type Option, type Row } from './review'
+import { PREPARATION, findProducts, gap, hasAll, stem, toOption, words, type Option, type Row } from './review'
 
 type State =
   | { s: 'idle'; error?: string }
@@ -71,8 +71,9 @@ function fitsGeneric(f: FoodItem, item: VoiceItem): boolean {
 }
 
 /**
- * Варіанти для продукту: спершу мої страви. Далі, якщо названо марку, — каталог; якщо ні — схожий товар
- * із Сільпо чи Novus, а коли такого немає — типові значення від Gemini.
+ * Варіанти для продукту: спершу мої страви. Далі, якщо названо марку, — лише саме цей товар із каталогів;
+ * якщо ні — схожий товар із Сільпо чи Novus. Коли такого немає — типові значення від Gemini з тією назвою,
+ * яку сказали: чужий товар наперед не ставимо, він лишається серед інших варіантів.
  */
 async function toRow(item: VoiceItem, key: number, signal: AbortSignal): Promise<Row> {
   const mine = filterFoods(useDataStore.getState().foods, item.query).slice(0, 3)
@@ -82,11 +83,10 @@ async function toRow(item: VoiceItem, key: number, signal: AbortSignal): Promise
   const fits = item.branded
     ? []
     : fresh.filter((f) => fitsGeneric(f, item)).sort((a, b) => gap(a, item) - gap(b, item)).slice(0, 3)
-  const catalog = fresh
-    .filter((f) => !fits.includes(f))
-    .sort((a, b) => closeness(b, item) - closeness(a, item))
-    .slice(0, 6)
-    .map(toOption)
+  const ranked = fresh.filter((f) => !fits.includes(f)).sort((a, b) => closeness(b, item) - closeness(a, item))
+  const named = item.branded ? ranked.filter((f) => hasAll(f, item.query)).slice(0, 3) : []
+  const first = (item.branded ? named : fits).map(toOption)
+  const others = ranked.filter((f) => !named.includes(f)).slice(0, 6).map(toOption)
   const estimate: Option = { source: 'орієнтовно', name: item.name, per100: item.per100 }
   return {
     key,
@@ -94,7 +94,9 @@ async function toRow(item: VoiceItem, key: number, signal: AbortSignal): Promise
     grams: String(item.grams),
     options: [
       ...mine.map(toOption),
-      ...(item.branded ? [...catalog, estimate] : [...fits.map(toOption), estimate, ...catalog]),
+      ...first,
+      estimate,
+      ...others,
     ],
     selected: 0,
     on: true,

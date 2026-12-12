@@ -41,7 +41,7 @@ const percent = (s: string) => /(\d+(?:[.,]\d+)?)\s*%/.exec(s)?.[1]?.replace(','
 
 /** Частка слів із назви на зображенні, які є в назві товару (0…1); інша жирність — штраф. */
 function likeness(f: FoodItem, name: string): number {
-  const want = [...new Set(words(name).filter((w) => w.length > 2).map(root))]
+  const want = [...new Set(words(name).filter((w) => w.length > 2 && !/^\d/.test(w)).map(root))]
   if (!want.length) return 0
   const have = words(f.name)
   const share = want.filter((s) => have.some((w) => w.startsWith(s))).length / want.length
@@ -61,7 +61,7 @@ async function toRow(item: ShotItem, key: number, signal: AbortSignal): Promise<
   const same = (list: FoodItem[]) =>
     list
       .map((f) => ({ f, score: likeness(f, item.name) }))
-      .filter((x) => x.score >= 0.6)
+      .filter((x) => x.score >= 0.75)
       .sort((a, b) => b.score - a.score || gap(a.f, item) - gap(b.f, item))
       .map((x) => x.f)
   const sameMine = same(mine)

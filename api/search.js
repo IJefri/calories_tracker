@@ -5,9 +5,9 @@
  *
  * Основні магазини — Сільпо (server/silpo.js) і Novus (server/zakaz.js): питаємо обидва
  * одразу, видачу чергуємо й пересортовуємо під запит.
- * Запасні — по черзі, лише коли в основних замало (< MIN_RESULTS) або вони впали:
- *   1. Auchan через Zakaz.ua (server/zakaz.js);
- *   2. Open Food Facts (server/off.js) — бренди з інших країн, запити російською.
+ * Решта баз — усі одразу, коли в основних немає саме того товару (не всі слова запиту в назві),
+ * замало результатів (< MIN_RESULTS) або вони впали:
+ *   Auchan, ЕкоМаркет і Космос через Zakaz.ua (server/zakaz.js), Open Food Facts (server/off.js).
  *
  * Запит іде через наш сервер, а не з браузера напряму: так джерела бачать коректний
  * User-Agent, ми відсіюємо продукти без калорій і кешуємо відповіді на добу.
@@ -46,9 +46,11 @@ const MAIN_SOURCES = [
   { budgetMs: 3500, search: async (q, deadline) => ({ results: await searchZakaz(q, { deadline, source: 'novus' }) }) },
 ]
 
-/** Запасні, по черзі. @type {Source[]} */
+/** Інші бази — разом; порядок вирішує, чий дублікат лишиться. @type {Source[]} */
 const BACKUP_SOURCES = [
   { budgetMs: 3500, search: async (q, deadline) => ({ results: await searchZakaz(q, { deadline }) }) },
+  { budgetMs: 3500, search: async (q, deadline) => ({ results: await searchZakaz(q, { deadline, source: 'ekomarket' }) }) },
+  { budgetMs: 3500, search: async (q, deadline) => ({ results: await searchZakaz(q, { deadline, source: 'cosmos' }) }) },
   { budgetMs: BUDGET_MS, search: async (q, deadline) => ({ results: await searchOff(q, { deadline }) }) },
 ]
 
@@ -91,9 +93,24 @@ export default handler(['GET'], async (req, res) => {
   sendCdnCached(res, { results, cached: false }, CACHE_TTL_SEC)
 })
 
+/** @param {string} s */
+const words = (s) => s.toLowerCase().split(/[^\p{L}\d]+/u).filter(Boolean)
+
 /**
- * Спершу основні магазини разом, потім запасні, доки не набереться MIN_RESULTS. Кидає 502, лише якщо
- * не відповіло жодне джерело. Дублікати (та сама назва чи штрихкод) прибираються — раніший важливіший.
+ * Чи є в назві (чи марці) всі слова запиту — тобто це саме той товар, а не лише схожий.
+ * @param {FoodItem} item @param {string} q
+ */
+function isExact(item, q) {
+  const have = words(`${item.name} ${item.brand ?? ''}`)
+  return words(q)
+    .filter((w) => w.length > 1)
+    .every((w) => have.some((h) => h.startsWith(w.length > 5 ? w.slice(0, 5) : w.slice(0, Math.max(3, w.length - 1)))))
+}
+
+/**
+ * Спершу основні магазини разом; якщо там немає саме того товару чи знайдено замало — усі інші бази.
+ * Знайдений там точний товар стає першим, решта звідти додається, лише коли в основних замало.
+ * Кидає 502, лише якщо не відповіло жодне джерело. Дублікати (та сама назва чи штрихкод) прибираються.
  * `complete` — усі опитані джерела відповіли повністю (можна кешувати на добу).
  * @param {string} q
  * @param {number} deadline
@@ -139,9 +156,16 @@ async function searchCatalogs(q, deadline) {
   }
   add(rankByQuery(mixed, q).map((m) => m.item))
 
-  for (const source of BACKUP_SOURCES) {
-    if (results.length >= MIN_RESULTS) break
-    add(await ask(source))
+  const exact = results.some((item) => isExact(item, q))
+  const few = results.length < MIN_RESULTS
+  if (!exact || few) {
+    const found = (await Promise.all(BACKUP_SOURCES.map(ask))).flat()
+    if (!exact) {
+      const before = results.length
+      add(found.filter((item) => isExact(item, q)))
+      results.unshift(...results.splice(before))
+    }
+    if (few) add(found)
   }
   if (!anyOk) throw new HttpError(502, 'catalog_unavailable')
   return { results: results.slice(0, MAX_RESULTS), complete }

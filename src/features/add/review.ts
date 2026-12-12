@@ -39,6 +39,14 @@ export const root = (w: string) => (w.length > 5 ? w.slice(0, 5) : stem(w))
 /** Як приготовано — це враховують калорії, а в назві товару такого слова зазвичай немає. */
 export const PREPARATION = /^(?:сух|варен|свіж|сир)(?:а|ий|е|і)$/
 
+/** Чи є в назві (чи марці) товару всі слова запиту — тобто це саме той товар, а не лише схожий. */
+export function hasAll(f: FoodItem, query: string): boolean {
+  const name = words(`${f.name} ${f.brand ?? ''}`)
+  return words(query)
+    .filter((w) => w.length > 1 && !PREPARATION.test(w))
+    .every((w) => name.some((n) => n.startsWith(root(w))))
+}
+
 /**
  * Пошук у каталогах. Коли збігів мало чи жоден не містить усіх слів, добираємо запитом без останнього
  * слова (зазвичай це смак: «йогурт Галичина персик» → «йогурт Галичина») — варіанти трохи гірші.
@@ -53,10 +61,7 @@ export async function findProducts(query: string, signal: AbortSignal): Promise<
   }
   const found = await search(query)
   const asked = words(query).filter((w) => w.length > 1 && !PREPARATION.test(w))
-  const exact = found.some((f) => {
-    const name = words(f.name)
-    return asked.every((w) => name.some((n) => n.startsWith(root(w))))
-  })
+  const exact = found.some((f) => hasAll(f, query))
   const shorter = (asked.length > 1 ? asked.slice(0, -1) : asked).join(' ')
   if ((found.length >= 5 && exact) || !shorter || shorter === query.toLowerCase()) return found
   const wider = await search(shorter)

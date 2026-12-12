@@ -51,7 +51,7 @@ export const KEYS = {
   push: 'ct:push',
   pushState: 'ct:push:state',
   /** @param {string} query нормалізований запит */
-  search: (query) => `ct:search:v3:${query}`,
+  search: (query) => `ct:search:v4:${query}`,
   /** @param {string} ean canonicalEan */
   ean: (ean) => `ct:ean:v3:${ean}`,
   /** @param {string} date */
