@@ -476,6 +476,39 @@ export async function addEntry(draft: EntryDraft, opts: { foodId?: string } = {}
 }
 
 /**
+ * Кілька записів одним натисканням (голосовий ввід): з'являються одразу, на сервер ідуть по одному.
+ */
+export async function addEntries(items: readonly { draft: EntryDraft; foodId?: string | undefined }[]): Promise<void> {
+  const now = Date.now()
+  const built = items.map((it, i) => ({ entry: buildEntry(it.draft, crypto.randomUUID(), now + i), foodId: it.foodId }))
+  for (const { entry, foodId } of built) {
+    mutateDay(entry.date, (es) => [...es, entry])
+    if (foodId) {
+      useDataStore.setState((s) => {
+        const prev = s.foodUsage[foodId]
+        return { foodUsage: { ...s.foodUsage, [foodId]: { n: (prev?.n ?? 0) + 1, last: entry.createdAt } } }
+      })
+    }
+  }
+
+  for (const [i, { entry, foodId }] of built.entries()) {
+    try {
+      const res = await write(
+        { kind: 'putEntry', key: entryKey(entry.id), entry, isNew: true, ...(foodId ? { foodId } : {}) },
+        () => api.putEntry(entry, undefined, foodId),
+        () => {},
+      )
+      if (res) applyEntryResponse(res)
+    } catch (err) {
+      // цей і ще не надіслані — прибираємо
+      const unsent = new Set(built.slice(i).map((b) => b.entry.id))
+      mutateDay(entry.date, (es) => es.filter((e) => !unsent.has(e.id)))
+      throw err
+    }
+  }
+}
+
+/**
  * «Скопіювати з учора»: копії записів у вибраний день і прийом їжі.
  * Усі копії з'являються одразу; на сервер ідуть по одному. Одне натискання = одна дія для
  * ачівки «День бабака» (позначаємо лише першу копію). onCopied — після кожної збереженої.

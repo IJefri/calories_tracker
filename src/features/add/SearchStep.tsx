@@ -1,4 +1,4 @@
-import { Camera, ChevronRight, History, LoaderCircle, PencilLine, RotateCcw, ScanBarcode, Search, X } from 'lucide-react'
+import { Camera, ChevronRight, History, LoaderCircle, Mic, PencilLine, RotateCcw, ScanBarcode, Search, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { LIMITS, type FoodItem } from '@shared/model.js'
 import { Button } from '@/components/ui/Button'
@@ -20,6 +20,8 @@ interface SearchStepProps {
   /** Фото етикетки → Gemini заповнить калорії й БЖВ (без ключа на сервері кнопка підкаже, як увімкнути) */
   onPhoto: (file: File) => void
   onYesterday: () => void
+  /** Продиктувати кілька продуктів голосом */
+  onVoice: () => void
 }
 
 type Sort = 'recent' | 'frequent' | 'all'
@@ -31,7 +33,7 @@ const SORTS: { value: Sort; label: string }[] = [
 /** Скільки страв показувати в «Нещодавні» / «Часті». */
 const TOP = 15
 
-export function SearchStep({ query, onQuery, onPick, onManual, onScan, onPhoto, onYesterday }: SearchStepProps) {
+export function SearchStep({ query, onQuery, onPick, onManual, onScan, onPhoto, onYesterday, onVoice }: SearchStepProps) {
   const foods = useFoods()
   const foodsLoaded = useDataStore((s) => s.foodsLoaded)
   const usage = useDataStore((s) => s.foodUsage)
@@ -93,6 +95,23 @@ export function SearchStep({ query, onQuery, onPick, onManual, onScan, onPhoto, 
           </button>
         </label>
       </div>
+
+      {!query && (
+        <button
+          type="button"
+          onClick={onVoice}
+          className="mb-2 flex items-center gap-3 rounded-2xl border border-primary/25 bg-primary/10 px-3 py-2.5 text-left transition-colors active:bg-primary/20"
+        >
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/20 text-primary">
+            <Mic className="size-5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-bold">Продиктувати</span>
+            <span className="block text-xs text-muted">«Гречка 150 грам, два яйця» — одним махом</span>
+          </span>
+          <ChevronRight className="size-4 shrink-0 text-primary" />
+        </button>
+      )}
 
       {/* Швидкий шлях: повторити вчорашнє (ховаємо, коли щось шукають) */}
       {!query && (

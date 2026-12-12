@@ -147,6 +147,16 @@ test('етикетка: відповідь моделі очищується —
   assert.equal(sanitizeLabel({ ...LABEL_REPLY, kcal_100g: 5000 }).found, false)
 })
 
+test('голос: відповідь моделі очищується', async () => {
+  const { sanitizeVoice } = await import('../api/ai.js')
+  assert.deepEqual(sanitizeVoice({}), { heard: '', items: [] })
+  const { items } = sanitizeVoice({ items: [{ name: '' }, { name: 'Яйце', grams: 0, kcal_100g: 5000 }] })
+  assert.equal(items.length, 1)
+  assert.equal(items[0].query, 'Яйце')
+  assert.equal(items[0].grams, 100)
+  assert.equal(items[0].per100.kcal, 0)
+})
+
 test('stats?foods: що дає найбільше калорій, кеш на добу', async () => {
   for (let d = 1; d <= 10; d++) {
     const date = addDays(TODAY, -d)

@@ -3,6 +3,8 @@
  * GET  /api/ai                                         → { configured, left }  чи увімкнено й скільки викликів лишилось
  * POST /api/ai { action: 'label', image, mimeType }   → { label: LabelReading, left }
  *      фото етикетки (таблиця «Харчова цінність» чи текст на звороті) → назва, КБЖВ на 100 г, вага упаковки.
+ * POST /api/ai { action: 'voice', audio, mimeType }   → { voice: VoiceReading, left }
+ *      запис голосу («гречка 150 грам, два яйця») → список продуктів із кількістю.
  *
  * Сайт відкритий без входу, тож виклики Gemini обмежені за добу (AI_DAILY_LIMIT, рахується
  * за датою сервера): це захищає кредит в AI Studio.
@@ -123,6 +125,85 @@ function imageOf(body) {
   return { data, mime }
 }
 
+const MAX_VOICE_ITEMS = 12
+const AUDIO_TYPES = ['audio/wav']
+
+const VOICE_SCHEMA = {
+  type: 'object',
+  properties: {
+    heard: { type: 'string', description: 'дослівно, що сказано на записі' },
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'коротка назва українською, зі станом приготування' },
+          query: { type: 'string', description: '1–4 слова для пошуку: вид продукту, марка, смак' },
+          branded: { type: 'boolean', description: 'чи названо торгову марку' },
+          amount: { type: 'string', description: 'кількість, як сказано: «150 г», «2 штуки», «склянка»' },
+          amount_said: { type: 'boolean', description: 'чи людина назвала кількість' },
+          grams: { type: 'number', description: 'загальна маса в грамах (мл як г)' },
+          kcal_100g: { type: 'number' },
+          protein_100g: { type: 'number' },
+          fat_100g: { type: 'number' },
+          carbs_100g: { type: 'number' },
+        },
+        required: ['name', 'query', 'branded', 'amount', 'amount_said', 'grams', 'kcal_100g', 'protein_100g', 'fat_100g', 'carbs_100g'],
+      },
+    },
+  },
+  required: ['heard', 'items'],
+}
+
+const VOICE_SYSTEM = `Ти записуєш їжу в щоденник калорій зі слів людини.
+На записі — голос (українською, можливо з російськими чи англійськими словами): що з'їдено і скільки.
+heard — дослівно, що сказано. items — кожен продукт чи напій окремо:
+- name: коротка назва українською, зі станом приготування («Гречка варена», «Яйце куряче», «Йогурт Галичина персик»);
+- query: 1–4 слова для пошуку в магазині (вид продукту, марка, смак);
+- branded: true, якщо названо торгову марку;
+- grams: загальна маса; штуки, склянки, ложки переведи в грами за типовими значеннями (яйце 55 г, склянка 250 г, ст. ложка олії 17 г);
+- amount і amount_said: якщо кількість не названо — візьми типову порцію й постав amount_said: false;
+- калорії й БЖВ: типові значення на 100 г саме в тому вигляді, в якому це їдять (крупи й макарони без уточнення — варені).
+Не додавай того, чого не називали. Якщо на записі немає їжі чи нічого не чути — items: [].`
+
+/** Відповідь моделі → список продуктів у межах допустимого. @param {unknown} raw */
+export function sanitizeVoice(raw) {
+  const o = obj(raw)
+  const list = Array.isArray(o.items) ? o.items : []
+  const items = list.slice(0, MAX_VOICE_ITEMS).flatMap((entry) => {
+    const i = obj(entry)
+    const name = str(i.name, LIMITS.nameLength)
+    if (!name) return []
+    const grams = clampNum(i.grams, LIMITS.grams.max)
+    return [
+      {
+        name,
+        query: str(i.query, LIMITS.searchQuery.max) || str(name, LIMITS.searchQuery.max),
+        branded: i.branded === true,
+        amount: str(i.amount, 40),
+        amountSaid: i.amount_said === true,
+        grams: grams >= LIMITS.grams.min ? grams : 100,
+        per100: {
+          kcal: clampNum(i.kcal_100g, LIMITS.per100.kcal),
+          protein: clampNum(i.protein_100g, LIMITS.per100.macro),
+          fat: clampNum(i.fat_100g, LIMITS.per100.macro),
+          carbs: clampNum(i.carbs_100g, LIMITS.per100.macro),
+        },
+      },
+    ]
+  })
+  return { heard: str(o.heard, 500), items }
+}
+
+/** Запис голосу з тіла запиту: base64 WAV обмеженого розміру. @param {Record<string, unknown>} body */
+function audioOf(body) {
+  const data = typeof body.audio === 'string' ? body.audio : ''
+  const mime = typeof body.mimeType === 'string' ? body.mimeType : 'audio/wav'
+  if (!AUDIO_TYPES.includes(mime) || !/^[A-Za-z0-9+/]+=*$/.test(data)) throw new HttpError(400, 'invalid_audio')
+  if ((data.length * 3) / 4 > MAX_IMAGE_BYTES) throw new HttpError(413, 'audio_too_large')
+  return { data, mime }
+}
+
 export default handler(['GET', 'POST'], async (req, res) => {
   const r = redis()
   const configured = geminiConfigured()
@@ -130,8 +211,22 @@ export default handler(['GET', 'POST'], async (req, res) => {
   if (req.method === 'GET') return send(res, 200, { configured, left: configured ? await callsLeft(r) : 0 })
 
   const body = readJson(req)
-  if (body.action !== 'label') throw new HttpError(400, 'unknown_action')
+  if (body.action !== 'label' && body.action !== 'voice') throw new HttpError(400, 'unknown_action')
   if (!configured) throw new HttpError(503, 'ai_not_configured')
+  if (body.action === 'voice') {
+    const audio = audioOf(body)
+    const left = await takeCall(r)
+    const raw = await geminiJson({
+      system: VOICE_SYSTEM,
+      input: [
+        { type: 'text', text: 'Запиши, що людина з’їла.' },
+        { type: 'audio', data: audio.data, mime_type: audio.mime },
+      ],
+      schema: VOICE_SCHEMA,
+      maxOutputTokens: 4096,
+    })
+    return send(res, 200, { voice: sanitizeVoice(raw), left })
+  }
   const image = imageOf(body)
   const left = await takeCall(r)
 

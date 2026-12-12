@@ -17,7 +17,7 @@ export const geminiConfigured = () => Boolean(process.env.GEMINI_API_KEY)
 export const geminiModel = () => process.env.GEMINI_MODEL || DEFAULT_MODEL
 
 /**
- * @typedef {{ type: 'text', text: string } | { type: 'image', data: string, mime_type: string }} GeminiPart
+ * @typedef {{ type: 'text', text: string } | { type: 'image' | 'audio', data: string, mime_type: string }} GeminiPart
  */
 
 /**

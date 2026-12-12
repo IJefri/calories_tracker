@@ -5,6 +5,23 @@ import type { DaySummary } from '@shared/stats.js'
 import type { FoodBreakdown } from '@shared/insights.js'
 
 /** Що Gemini прочитав з фото етикетки (api/ai.js). found: false — харчової цінності на фото не видно. */
+export interface VoiceItem {
+  name: string
+  query: string
+  branded: boolean
+  /** Кількість, як сказано («2 штуки») */
+  amount: string
+  amountSaid: boolean
+  grams: number
+  /** Типова цінність за оцінкою Gemini */
+  per100: { kcal: number; protein: number; fat: number; carbs: number }
+}
+
+export interface VoiceReading {
+  heard: string
+  items: VoiceItem[]
+}
+
 export interface LabelReading {
   found: boolean
   name: string
@@ -179,6 +196,13 @@ export const api = {
   /** Фото етикетки → назва, КБЖВ на 100 г, вага упаковки (Gemini). image — base64 без префікса. */
   readLabel: (image: string, mimeType: string, signal?: AbortSignal) =>
     request<{ label: LabelReading; left: number }>('POST', '/api/ai', { action: 'label', image, mimeType }, {
+      ...(signal ? { signal } : {}),
+      timeoutMs: 60_000,
+    }),
+
+  /** Запис голосу → список продуктів із кількістю (Gemini). audio — base64 WAV без префікса. */
+  readVoice: (audio: string, signal?: AbortSignal) =>
+    request<{ voice: VoiceReading; left: number }>('POST', '/api/ai', { action: 'voice', audio, mimeType: 'audio/wav' }, {
       ...(signal ? { signal } : {}),
       timeoutMs: 60_000,
     }),
