@@ -10,9 +10,30 @@ export interface Recording {
   cancel: () => void
 }
 
+/**
+ * sound.ts ставить аудіосесію 'ambient' (звуки не перебивають музику), а в такому режимі iPhone
+ * не дає мікрофон (InvalidStateError). На час запису перемикаємо; повертає функцію «як було».
+ */
+function allowMicrophone(): () => void {
+  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession
+  if (!session) return () => {}
+  const before = session.type
+  session.type = 'play-and-record'
+  return () => {
+    session.type = before
+  }
+}
+
 export async function startRecording(): Promise<Recording> {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-  const release = () => stream.getTracks().forEach((t) => t.stop())
+  const restore = allowMicrophone()
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true }).catch((err: unknown) => {
+    restore()
+    throw err
+  })
+  const release = () => {
+    stream.getTracks().forEach((t) => t.stop())
+    restore()
+  }
   let recorder: MediaRecorder
   const chunks: Blob[] = []
   try {
