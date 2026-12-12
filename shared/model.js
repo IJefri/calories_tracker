@@ -26,6 +26,7 @@
  *   grams: number | null,
  *   per100: Nutrients | null,
  *   portion?: EntryPortion,
+ *   shopUrl?: string,
  *   createdAt: number,
  *   updatedAt: number,
  * }} Entry
@@ -57,6 +58,7 @@ export const CATALOG_SOURCES = ['off', 'silpo', 'zakaz']
  *   offCode: string | null,
  *   portions?: Portion[],
  *   barcode?: string | null,
+ *   shopUrl?: string,
  *   createdAt: number,
  *   updatedAt: number,
  * }} Food
@@ -180,6 +182,9 @@ export const CATALOG_CODE_RE = /^\d{4,20}$/
 /** Приймаємо фото лише з CDN каталогів: Open Food Facts, Сільпо, Zakaz.ua. */
 export const CATALOG_IMAGE_RE =
   /^https:\/\/(?:images\.openfoodfacts\.org|images\.silpo\.ua|img\d?\.zakaz\.ua)\/[^\s"'<>]+$/
+
+/** Посилання на сторінку товару в магазині (`shopUrl`): поки що лише Сільпо. */
+export const SHOP_URL_RE = /^https:\/\/silpo\.ua\/product\/[a-z0-9-]{1,200}$/
 
 /**
  * Штрихкод в одному вигляді, щоб однакові коди збігались незалежно від джерела.

@@ -80,7 +80,7 @@ export function MatchStep({ label, meal, onDone, onSearch }: MatchStepProps) {
     e.preventDefault()
     if (!valid) return
     void addEntry(
-      { mode: 'weight', date, meal, name: item.name, grams: g, per100: item.per100 },
+      { mode: 'weight', date, meal, name: item.name, grams: g, per100: item.per100, shopUrl: item.shopUrl },
       { foodId: item.id },
     ).catch(() => {})
     if (saveToMine && !saved) void saveFood({ ...item, servingGrams: g }).catch(() => {})

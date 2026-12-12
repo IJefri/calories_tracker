@@ -19,6 +19,7 @@ interface Option {
   name: string
   per100: Nutrients
   foodId?: string
+  shopUrl?: string | undefined
 }
 
 interface Row {
@@ -58,14 +59,14 @@ async function toRow(item: VoiceItem, key: number, signal: AbortSignal): Promise
   const catalog: Option[] = found
     .filter((f) => !mine.some((m) => m.id === f.id))
     .slice(0, 4)
-    .map((f) => ({ source: SOURCE_LABELS[f.source], name: f.name, per100: f.per100, foodId: f.id }))
+    .map((f) => ({ source: SOURCE_LABELS[f.source], name: f.name, per100: f.per100, foodId: f.id, shopUrl: f.shopUrl }))
   const estimate: Option = { source: 'орієнтовно', name: item.name, per100: item.per100 }
   return {
     key,
     item,
     grams: String(item.grams),
     options: [
-      ...mine.map((f) => ({ source: SOURCE_LABELS.own, name: f.name, per100: f.per100, foodId: f.id })),
+      ...mine.map((f) => ({ source: SOURCE_LABELS.own, name: f.name, per100: f.per100, foodId: f.id, shopUrl: f.shopUrl })),
       ...(item.branded ? [...catalog, estimate] : [estimate, ...catalog]),
     ],
     selected: 0,
@@ -199,7 +200,7 @@ export function VoiceStep({ meal, onDone }: { meal: MealType; onDone: () => void
         ? []
         : [
             {
-              draft: { mode: 'weight' as const, date, meal, name: option.name, grams, per100: option.per100 },
+              draft: { mode: 'weight' as const, date, meal, name: option.name, grams, per100: option.per100, shopUrl: option.shopUrl },
               foodId: option.foodId,
             },
           ],

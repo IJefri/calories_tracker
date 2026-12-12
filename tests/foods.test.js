@@ -132,6 +132,7 @@ test('Сільпо: нормалізація товару', () => {
     offCode: '1009618',
     barcode: null,
     imageUrl: 'https://images.silpo.ua/products/300x300/webp/cb8eb98f-6249-4004-89f4-f92745b8f129.png',
+    shopUrl: 'https://silpo.ua/product/syr-kyslomolochnyi-bilo-5-1009618',
   })
   // штрихкод — з картки: перший коректний
   assert.equal(normalizeSilpo(silpoItem(), { ...silpoDetail(), barcodes: ['123', '4820019494906'] })?.barcode, '4820019494906')

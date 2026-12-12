@@ -433,6 +433,8 @@ export type EntryDraft =
       per100: { kcal: string | number; protein: string | number; fat: string | number; carbs: string | number }
       /** Додали порцією («2 штуки») — щоб у щоденнику було видно не лише грами */
       portion?: EntryPortion | null
+      /** Сторінка товару в Сільпо, якщо запис із каталогу */
+      shopUrl?: string | undefined
     }
   | {
       mode: 'quick'

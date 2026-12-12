@@ -14,6 +14,7 @@ import {
   MEAL_TYPES,
   PORTION_UNITS,
   QUICK_ADD_NAME,
+  SHOP_URL_RE,
 } from './model.js'
 import { round1, scale } from './nutrition.js'
 import { DEFAULT_WEEKEND_BOOST } from './goals.js'
@@ -108,6 +109,9 @@ export function sanitizePer100(input) {
   }
 }
 
+/** Посилання на товар — лише знайомого вигляду; чуже чи зіпсоване просто відкидаємо. @param {unknown} v */
+const shopLink = (v) => (typeof v === 'string' && SHOP_URL_RE.test(v) ? { shopUrl: v } : {})
+
 /**
  * Повний запис щоденника. Для режиму `weight` підсумок завжди
  * перераховується з `per100` і `grams` — підсумку від клієнта не довіряємо.
@@ -130,7 +134,16 @@ export function sanitizeEntry(input) {
     const grams = num(o.grams, 'grams', LIMITS.grams.min, LIMITS.grams.max)
     const per100 = sanitizePer100(o.per100)
     const portion = sanitizeEntryPortion(o.portion)
-    return { ...base, mode: 'weight', name, grams, per100, ...scale(per100, grams), ...(portion ? { portion } : {}) }
+    return {
+      ...base,
+      mode: 'weight',
+      name,
+      grams,
+      per100,
+      ...scale(per100, grams),
+      ...(portion ? { portion } : {}),
+      ...shopLink(o.shopUrl),
+    }
   }
 
   if (o.mode === 'quick') {
@@ -214,6 +227,7 @@ export function sanitizeFood(input) {
     offCode,
     portions: sanitizePortions(o.portions),
     barcode: canonicalEan(o.barcode),
+    ...shopLink(o.shopUrl),
     createdAt: timestamp(o.createdAt, 'createdAt'),
     updatedAt: timestamp(o.updatedAt, 'updatedAt'),
   }

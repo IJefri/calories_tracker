@@ -97,7 +97,8 @@ export function MealSection({ meal, entries }: MealSectionProps) {
       <ul className={cn('transition-[border-color]', entries.length ? 'border-t border-line pb-1' : 'border-t border-transparent')}>
         <AnimatePresence initial={false}>
           {entries.map((e) => (
-            <EntryRow key={e.id} entry={e} />
+            // місце під значок — у всіх рядків картки, щоб калорії лишалися в одному стовпчику
+            <EntryRow key={e.id} entry={e} linkSlot={entries.some((x) => x.shopUrl)} />
           ))}
         </AnimatePresence>
       </ul>
@@ -112,7 +113,7 @@ const DELETE_DISTANCE = 96
  * Рядок запису. Видалення — свайпом уліво (смітник у кожному рядку легко було зачепити);
  * ще можна видалити з форми редагування. Скасувати — кнопкою «Повернути» в тості.
  */
-function EntryRow({ entry }: { entry: Entry }) {
+function EntryRow({ entry, linkSlot }: { entry: Entry; linkSlot: boolean }) {
   const openModal = useUiStore((s) => s.openModal)
   const x = useMotionValue(0)
   // червона підкладка росте з правого краю рівно на відстань, на яку зсунули рядок
@@ -175,6 +176,24 @@ function EntryRow({ entry }: { entry: Entry }) {
           </div>
           <span className="shrink-0 text-sm font-semibold">{kcal(entry.kcal)}</span>
         </button>
+        {linkSlot &&
+          (entry.shopUrl ? (
+            <a
+              href={entry.shopUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              draggable={false}
+              aria-label={`Відкрити в Сільпо: ${entry.name}`}
+              onClick={(ev) => {
+                if (dragged.current) ev.preventDefault() // це був свайп, а не тап
+              }}
+              className="flex size-9 shrink-0 items-center justify-center rounded-xl transition-colors active:bg-white/[0.08]"
+            >
+              <img src={`${import.meta.env.BASE_URL}sources/silpo.png`} alt="" draggable={false} className="size-5 rounded-md" />
+            </a>
+          ) : (
+            <span aria-hidden className="size-9 shrink-0" />
+          ))}
       </motion.div>
     </motion.li>
   )

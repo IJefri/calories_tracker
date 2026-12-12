@@ -93,6 +93,8 @@ export function normalizeSilpo(listItem, detail) {
     offCode: code,
     barcode,
     imageUrl: image && CATALOG_IMAGE_RE.test(image) ? image : null,
+    // сторінка товару відкривається лише за повним slug, за самим номером — 404
+    ...(typeof it.slug === 'string' && SLUG_RE.test(it.slug) ? { shopUrl: `https://silpo.ua/product/${it.slug}` } : {}),
   }
 }
 
