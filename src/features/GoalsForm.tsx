@@ -37,7 +37,16 @@ function GoalsFormInner({ onDone }: { onDone: () => void }) {
   })
   const [targetWeight, setTargetWeight] = useState(target === null ? '' : String(target).replace('.', ','))
   const [weekendBoost, setWeekendBoost] = useState(String(useDataStore.getState().profile?.weekendBoost ?? DEFAULT_WEEKEND_BOOST))
-  const set = (k: keyof GoalsInput) => (v: string) => setF((s) => ({ ...s, [k]: v }))
+  const setKcal = (v: string) => setF((s) => ({ ...s, kcal: v }))
+  // змінили білки, жири чи вуглеводи — калорії перераховуються з них (вручну їх теж можна задати)
+  const setMacro = (k: 'protein' | 'fat' | 'carbs') => (v: string) =>
+    setF((s) => {
+      const next = { ...s, [k]: v }
+      const [protein, fat, carbs] = [parseNum(next.protein), parseNum(next.fat), parseNum(next.carbs)]
+      // поки якесь поле порожнє (переписують число), калорії не чіпаємо
+      if (protein === null || fat === null || carbs === null) return next
+      return { ...next, kcal: String(kcalFromMacros({ protein, fat, carbs })) }
+    })
 
   let valid = true
   try {
@@ -65,14 +74,19 @@ function GoalsFormInner({ onDone }: { onDone: () => void }) {
       <NotificationsSetting />
 
       <Group title="Харчування на день">
-        <NumberField label="Калорії" suffix="ккал" value={f.kcal} onChange={set('kcal')} inputMode="numeric" />
+        <NumberField label="Калорії" suffix="ккал" value={f.kcal} onChange={setKcal} inputMode="numeric" />
         <div className="grid grid-cols-3 gap-3">
-          <NumberField label="Білки" suffix="г" value={f.protein} onChange={set('protein')} inputMode="numeric" />
-          <NumberField label="Жири" suffix="г" value={f.fat} onChange={set('fat')} inputMode="numeric" />
-          <NumberField label="Вуглеводи" suffix="г" value={f.carbs} onChange={set('carbs')} inputMode="numeric" />
+          <NumberField label="Білки" suffix="г" value={f.protein} onChange={setMacro('protein')} inputMode="numeric" />
+          <NumberField label="Жири" suffix="г" value={f.fat} onChange={setMacro('fat')} inputMode="numeric" />
+          <NumberField label="Вуглеводи" suffix="г" value={f.carbs} onChange={setMacro('carbs')} inputMode="numeric" />
         </div>
         <p className="text-xs text-muted">
           За БЖВ виходить ≈ <b className="text-fg">{kcal(fromMacros)} ккал</b>
+          {fromMacros > 0 && parseNum(f.kcal) !== fromMacros && (
+            <button type="button" onClick={() => setKcal(String(fromMacros))} className="ml-2 font-bold text-primary">
+              Підставити
+            </button>
+          )}
         </p>
         <NumberField
           label="На вихідних калорій більше на"
