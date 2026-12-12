@@ -254,6 +254,8 @@ function build(state, family) {
   const widget = new ListWidget()
   widget.refreshAfterDate = new Date(Date.now() + REFRESH_MINUTES * 60 * 1000)
   const lock = family.startsWith('accessory')
+  // натискання: відкрити трекер, а коли треба ввійти чи щось не так — запустити цей скрипт
+  widget.url = state.error ? URLScheme.forRunningScript() : APP
 
   if (!lock) {
     const gradient = new LinearGradient()
