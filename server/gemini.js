@@ -9,7 +9,7 @@ const API_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions'
 const API_REVISION = '2026-05-20'
 /** Стабільна Flash-модель (aistudio.google.com/docs/models); замінити — змінною GEMINI_MODEL. */
 export const DEFAULT_MODEL = 'gemini-3.8-flash'
-const TIMEOUT_MS = 25_000
+const TIMEOUT_MS = 50_000
 
 export const geminiConfigured = () => Boolean(process.env.GEMINI_API_KEY)
 export const geminiModel = () => process.env.GEMINI_MODEL || DEFAULT_MODEL
@@ -61,7 +61,7 @@ export async function geminiJson({ system, input, schema, maxOutputTokens = 4096
         model: geminiModel(),
         input,
         system_instruction: system,
-        generation_config: { max_output_tokens: maxOutputTokens },
+        generation_config: { max_output_tokens: maxOutputTokens, thinking_level: 'low' },
         response_format: { type: 'text', mime_type: 'application/json', schema },
         store: false,
       }),
