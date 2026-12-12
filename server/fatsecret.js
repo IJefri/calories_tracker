@@ -23,7 +23,7 @@ function signed(params) {
   const all = {
     ...params,
     format: 'json',
-    oauth_consumer_key: process.env.FATSECRET_CONSUMER_KEY ?? '',
+    oauth_consumer_key: (process.env.FATSECRET_CONSUMER_KEY ?? '').trim(),
     oauth_nonce: randomBytes(16).toString('hex'),
     oauth_signature_method: 'HMAC-SHA1',
     oauth_timestamp: String(Math.floor(Date.now() / 1000)),
@@ -31,7 +31,7 @@ function signed(params) {
   }
   const pairs = () => Object.keys(all).sort().map((k) => `${enc(k)}=${enc(all[k] ?? '')}`).join('&')
   const base = ['GET', enc(API), enc(pairs())].join('&')
-  all.oauth_signature = createHmac('sha1', `${enc(process.env.FATSECRET_CONSUMER_SECRET ?? '')}&`).update(base).digest('base64')
+  all.oauth_signature = createHmac('sha1', `${enc((process.env.FATSECRET_CONSUMER_SECRET ?? '').trim())}&`).update(base).digest('base64')
   return pairs()
 }
 
