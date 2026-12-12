@@ -52,13 +52,13 @@ export const KEYS = {
   push: 'ct:push',
   pushState: 'ct:push:state',
   /** @param {string} query нормалізований запит */
-  search: (query) => `ct:search:v5:${query}`,
+  search: (query) => `ct:search:v6:${query}`,
   /** @param {string} ean canonicalEan */
   ean: (ean) => `ct:ean:v4:${ean}`,
   /** @param {string} date */
   foodMix: (date) => `ct:foodmix:${date}`,
   /** @param {string} query */
-  dish: (query) => `ct:dish:v4:${query}`,
+  dish: (query) => `ct:dish:v5:${query}`,
   /** @param {string} date */
   aiCount: (date) => `ct:ai:count:${date}`,
 }

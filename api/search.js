@@ -23,7 +23,7 @@ import { KEYS, parseStored, redis } from '../server/store.js'
 import { findVarusByEan, searchVarus } from '../server/varus.js'
 import { findZakazByEan, searchZakaz } from '../server/zakaz.js'
 import { findBasics } from '../shared/basics.js'
-import { PREPARATION, rank, storeQuery } from '../shared/match.js'
+import { PREPARATION, brandQueries, rank, storeQuery } from '../shared/match.js'
 import { LIMITS, canonicalEan, normalizeQuery } from '../shared/model.js'
 
 /** @typedef {import('../shared/model.js').FoodItem} FoodItem */
@@ -125,10 +125,10 @@ async function searchCatalogs(q, deadline) {
       pool.push(item)
     }
   }
-  /** @param {Source} source */
-  const ask = async (source) => {
+  /** @param {Source} source @param {string} text */
+  const ask = async (source, text) => {
     try {
-      const found = await source.search(asked, Math.min(deadline, Date.now() + source.budgetMs))
+      const found = await source.search(text, Math.min(deadline, Date.now() + source.budgetMs))
       anyOk = true
       if (found.partial) complete = false
       return found.results
@@ -137,15 +137,16 @@ async function searchCatalogs(q, deadline) {
       return []
     }
   }
-  /** Видачу джерел чергуємо: за рівної відповідності — по одному з кожного. @param {Source[]} sources */
-  const askAll = async (sources) => {
-    const lists = await Promise.all(sources.map(ask))
+  /** Видачу джерел чергуємо: за рівної відповідності — по одному з кожного. @param {Source[]} sources @param {string[]} [texts] */
+  const askAll = async (sources, texts = [asked]) => {
+    const lists = await Promise.all(texts.flatMap((text) => sources.map((source) => ask(source, text))))
     for (let i = 0; lists.some((list) => i < list.length); i++) {
       add(lists.flatMap((list) => list[i] ?? []))
     }
   }
 
-  await askAll(MAIN_SOURCES)
+  // марку питаємо ще й окремо в обох написаннях: «сінабон» у Сільпо є, а за «cinnabon» — ні
+  await askAll(MAIN_SOURCES, [...new Set([asked, ...brandQueries(q)])])
   let ranked = rank(pool, q)
   if (ranked.length < MIN_RESULTS || !ranked.some((r) => r.exact)) {
     await askAll(BACKUP_SOURCES)

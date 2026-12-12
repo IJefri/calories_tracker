@@ -4,7 +4,7 @@
  * Пошук Google в самому Gemini на безкоштовному тарифі недоступний.
  */
 import { createHash } from 'node:crypto'
-import { suspicious } from '../shared/match.js'
+import { suspicious, words } from '../shared/match.js'
 import { LIMITS } from '../shared/model.js'
 import { round1 } from '../shared/nutrition.js'
 import { obj, str } from '../shared/validate.js'
@@ -83,7 +83,9 @@ export function toDish(raw) {
   const title = str(o.name, LIMITS.nameLength)
   if (!title || per100.kcal <= 0 || suspicious(per100)) return null
   const place = str(o.place, LIMITS.brandLength)
-  const name = str(place && !title.toLowerCase().includes(place.toLowerCase()) ? `${title} (${place})` : title, LIMITS.nameLength)
+  const said = words(title)
+  const full = place && !words(place).every((w) => said.includes(w)) ? `${title} (${place})` : title
+  const name = str(full.charAt(0).toUpperCase() + full.slice(1), LIMITS.nameLength)
   const portion = num(o.portion_grams, LIMITS.grams.max)
   const code = String(parseInt(createHash('sha256').update(name.toLowerCase()).digest('hex').slice(0, 12), 16)).padStart(8, '0')
   const url = str(o.source_url, 300)

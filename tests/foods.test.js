@@ -146,12 +146,14 @@ test('Сільпо: нормалізація товару', () => {
 test('підбір: саме той товар — першим, чужа марка й інша страва — нижче', () => {
   const names = (titles, q) => rankItems(titles.map((name) => ({ name })), q).map((r) => r.item.name)
   // без жодного слова запиту — геть; названий продукт на початку назви — вище
-  assert.deepEqual(names(['Куряче філе', 'Яйця курячі С1', 'Хліб'], 'курячі яйця'), ['Яйця курячі С1', 'Куряче філе'])
+  assert.deepEqual(names(['Куряче філе', 'Яйця курячі С1', 'Хліб'], 'курячі яйця'), ['Яйця курячі С1'])
   assert.deepEqual(names(['Чіпси бананові', 'Банан'], 'банан'), ['Банан', 'Чіпси бананові'])
   assert.equal(names(['Йогурт Чудо персик', 'Йогурт Галичина персик 1,5%'], 'йогурт Галичина персик')[0], 'Йогурт Галичина персик 1,5%')
   // марку, яку кажуть українською, шукаємо в тому написанні, що в магазинах
   assert.equal(storeQuery('Кока-кола'), 'coca cola')
   assert.deepEqual(names(['Халва Фантазія', 'Напій Fanta апельсин'], 'фанта'), ['Напій Fanta апельсин'])
+  // без назви закладу в товарі — це не він, а самого лише смаку замало
+  assert.deepEqual(names(['Батончик Mars шоколадний', 'Десерт сінабон з корицею'], 'сінабон шоколадний'), ['Десерт сінабон з корицею'])
   // апостроф будь-якого виду
   assert.equal(names(['Сир з коров’ячого молока'], "коров'яче").length, 1)
 })
@@ -266,7 +268,7 @@ const eggs = (n) =>
 test('search: Сільпо — основне джерело, пересортоване, з кешем на добу', async () => {
   net.silpoItems = [
     silpoItem({ title: 'Куряче філе', slug: 'file', externalProductId: 1000001 }),
-    ...eggs(5),
+    ...eggs(6),
     silpoItem({ title: 'Хліб', slug: 'khlib', externalProductId: 1000002 }),
   ]
   net.detail = (slug) => (slug === 'yaitsia-4' ? silpoDetail(null) : silpoDetail())
@@ -276,7 +278,7 @@ test('search: Сільпо — основне джерело, пересорто
   const fromShops = first.body.results.filter((r) => r.source !== 'basic')
   const names = fromShops.map((r) => r.name)
   // яйця перші, «Хліб» відкинуто, яйце без калорій відкинуто
-  assert.deepEqual(names, ['Яйця курячі С0', 'Яйця курячі С1', 'Яйця курячі С2', 'Яйця курячі С3', 'Куряче філе'])
+  assert.deepEqual(names, ['Яйця курячі С0', 'Яйця курячі С1', 'Яйця курячі С2', 'Яйця курячі С3', 'Яйця курячі С5'])
   assert.ok(fromShops.every((r) => r.source === 'silpo'))
   assert.equal(net.calls.silpoDetail, 6)
   assert.match(first.headers['CDN-Cache-Control'], /max-age=86400/)

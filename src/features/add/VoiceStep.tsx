@@ -1,6 +1,6 @@
 import { LoaderCircle, Mic, Square } from 'lucide-react'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { nutritionGap, rank, similarNutrition } from '@shared/match.js'
+import { nutritionGap, rank, similarNutrition, words } from '@shared/match.js'
 import { type FoodItem, type MealType } from '@shared/model.js'
 import { api, type VoiceItem } from '@/data/api'
 import { filterFoods } from '@/data/search'
@@ -43,9 +43,10 @@ async function toRow(item: VoiceItem, key: number, signal: AbortSignal): Promise
   // у закладі магазинний товар із тією ж назвою — не те, що з'їли
   const first: FoodItem[] = item.place ? [] : good.slice(0, 3).map((r) => r.item)
   const dish = !mine.length && (item.place || (item.branded && !first.length)) ? await findDish(item, signal) : null
-  // для закладу з магазинних лишаємо тільки те, де збіглися всі слова
+  // для закладу з магазинних лишаємо тільки те, де є його назва
+  const place = words(item.place)
   const others = ranked
-    .filter((r) => !item.place || r.exact)
+    .filter((r) => place.every((w) => words(`${r.item.name} ${r.item.brand ?? ''}`).includes(w)))
     .map((r) => r.item)
     .filter((f) => !first.includes(f))
   const estimate: Option = { source: 'орієнтовно', name: item.name, per100: item.per100 }

@@ -12,7 +12,7 @@
 /**
  * @typedef {{ kcal: number, protein: number, fat: number, carbs: number }} Per100
  * @typedef {{ name: string, brand?: string | null, per100?: Per100, source?: string }} Matchable
- * @typedef {{ score: number, coverage: number, exact: boolean, conflict: boolean }} Match
+ * @typedef {{ score: number, coverage: number, exact: boolean, conflict: boolean, relevant: boolean }} Match
  */
 
 /**
@@ -21,6 +21,11 @@
  * @type {[RegExp, string][]}
  */
 const BRANDS = [
+  [/с[іи]н{1,2}[аоі]б[оа]н(?:ом|ів|[ауи])?/g, 'cinnabon'],
+  [/мак[\s-]*дональд[сз]?[ауі]?|макдак[ауи]?/g, "mcdonald's"],
+  [/старбакс[ауі]?/g, 'starbucks'],
+  [/(?<![\p{L}])кфс(?![\p{L}])/gu, 'kfc'],
+  [/домінос[ауі]?/g, "domino's"],
   [/кока[\s-]*кол[аиуі]/g, 'coca cola'],
   [/фант[аиуі](?![\p{L}])/gu, 'fanta'],
   [/спрайт[ауі]?/g, 'sprite'],
@@ -44,11 +49,26 @@ const BRANDS = [
   [/ліптон[ауи]?/g, 'lipton'],
   [/рошен[ауи]?/g, 'roshen'],
   [/(?<![\p{L}])цот{1,2}(?![\p{L}])|(?<![\p{L}])зот{1,2}(?![\p{L}])/gu, 'zott'],
-  [/чипс/g, 'чіпс'],
 ]
 
 /** @param {string} s */
-const lower = (s) => s.toLowerCase().replace(/[’ʼ`´]/g, "'").replace(/ё/g, 'е').replace(/(\d),(\d)/g, '$1.$2')
+const lower = (s) => s.toLowerCase().replace(/[’ʼ`´]/g, "'").replace(/ё/g, 'е').replace(/чипс/g, 'чіпс').replace(/(\d),(\d)/g, '$1.$2')
+
+/** Слова латинських назв марок: товар без такого слова — точно не те, що назвали. */
+const BRAND_NAMES = new Set(BRANDS.flatMap(([, to]) => to.replace(/'/g, '').split(' ')))
+
+/**
+ * Назви марок із запиту в обох написаннях («cinnabon» і «сінабон») — магазини називають по-різному.
+ * @param {string} query
+ * @returns {string[]}
+ */
+export function brandQueries(query) {
+  const q = lower(query)
+  return [...new Set(BRANDS.flatMap(([from, to]) => {
+    const said = q.match(from)
+    return said ? [to, ...said] : []
+  }))]
+}
 
 /** Запит у тому написанні, в якому товари названі в магазинах. @param {string} query */
 export function storeQuery(query) {
@@ -104,6 +124,9 @@ const OTHER_FORM = [
 ]
 const SPECIAL = ['protein', 'протеїн', 'безлактоз', 'дитяч', 'малюк', 'zero', 'light', 'лайт', 'органік', 'organic']
 
+/** Прикметник («шоколадний», «шоколадна», «вершкове»): сам по собі продукту не називає. */
+const DESCRIPTOR = /(?:ий|ній)$|(?:[бвгґджзклмнпрстфхцчшщь]н|ов|ев|єв|ськ|цьк|яч)(?:а|е|і|у|ої|ого)$/
+
 /** Калорії не сходяться з БЖВ — у картці товару помилка. @param {Per100} p */
 export function suspicious(p) {
   const fromMacros = p.protein * 4 + p.fat * 9 + p.carbs * 4
@@ -136,7 +159,7 @@ export function prepare(query, candidates = []) {
  */
 export function match(item, query) {
   const { all, terms, brands, numbers } = query
-  if (!terms.length) return { score: 0, coverage: 0, exact: false, conflict: false }
+  if (!terms.length) return { score: 0, coverage: 0, exact: false, conflict: false, relevant: false }
   const title = words(item.name)
   const brand = item.brand ? words(item.brand) : []
   /** @param {string} term @param {string[]} list */
@@ -155,6 +178,13 @@ export function match(item, query) {
     if (m === 0 || (isBrand && m < 2)) exact = false
   }
   const coverage = got / total
+  // «сінабон шоколадний»: без «cinnabon» у назві це не те, а лише «шоколадний» — тим паче
+  /** @param {string} term */
+  const found = (term) => Math.max(best(term, title), best(term, brand))
+  const named = terms.filter((t) => BRAND_NAMES.has(t))
+  const things = terms.filter((t) => brands.has(t) || !DESCRIPTOR.test(t))
+  const relevant =
+    got > 0 && (!named.length || named.some((t) => found(t) === 2)) && (!things.length || things.some((t) => found(t) > 0))
   let score = coverage * 10
 
   // названий продукт має стояти на початку назви («Крупа гречана», а не «Котлета … з гречкою»)
@@ -188,7 +218,7 @@ export function match(item, query) {
   score -= 0.05 * Math.max(0, title.length - terms.length - 2)
   if (item.per100 && suspicious(item.per100)) score -= 1.5
   score += SOURCE_BONUS[item.source ?? ''] ?? 0
-  return { score, coverage, exact, conflict }
+  return { score, coverage, exact, conflict, relevant }
 }
 
 /**
@@ -203,7 +233,7 @@ export function rank(items, query) {
   const prepared = prepare(query, items)
   return items
     .map((item, index) => ({ item, index, ...match(item, prepared) }))
-    .filter((r) => r.coverage > 0)
+    .filter((r) => r.relevant)
     .sort((a, b) => Number(b.exact) - Number(a.exact) || b.score - a.score || a.index - b.index)
 }
 
