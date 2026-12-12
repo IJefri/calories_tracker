@@ -49,6 +49,8 @@ async function toRow(item: VoiceItem, key: number, signal: AbortSignal): Promise
     .filter((r) => place.every((w) => words(`${r.item.name} ${r.item.brand ?? ''}`).includes(w)))
     .map((r) => r.item)
     .filter((f) => !first.includes(f))
+    // українські магазини — попереду закордонних позицій Open Food Facts
+    .sort((a, b) => Number(a.source === 'off') - Number(b.source === 'off'))
   const estimate: Option = { source: 'орієнтовно', name: item.name, per100: item.per100 }
   return {
     key,
