@@ -8,7 +8,7 @@ import { haptic } from '@/lib/haptics'
 import { labelError } from '@/lib/labelPhoto'
 import { MAX_SECONDS, startRecording, toWavBase64, type Recording } from '@/lib/voice'
 import { ReviewList } from './ReviewList'
-import { PREPARATION, findProducts, gap, root, stem, toOption, words, type Option, type Row } from './review'
+import { PREPARATION, findProducts, gap, stem, toOption, words, type Option, type Row } from './review'
 
 type State =
   | { s: 'idle'; error?: string }
@@ -41,10 +41,10 @@ function closeness(f: FoodItem, item: VoiceItem): number {
   for (const w of query) {
     const weight = brands.has(w) ? 3 : 1
     total += weight
-    if (name.some((n) => n.startsWith(root(w)))) got += weight
+    if (name.some((n) => n.startsWith(stem(w)))) got += weight
   }
   const main = query[0]
-  const sameKind = main !== undefined && name.slice(0, 2).some((n) => n.startsWith(stem(main))) && !isOtherFood(name, query)
+  const sameKind = main !== undefined && name.slice(0, 3).some((n) => n.startsWith(stem(main))) && !isOtherFood(name, query)
   return (total ? got / total : 0) + (sameKind ? 1 : 0)
 }
 
