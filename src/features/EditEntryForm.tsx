@@ -10,6 +10,7 @@ import { addEntry, removeEntry, updateEntry, useEntry, type EntryDraft, type Ent
 import { useUiStore } from '@/store/ui'
 import { grams, kcal, parseNum } from '@/lib/format'
 import { NutrientsPreview } from './NutrientsPreview'
+import { CookedWeight } from './add/CookedWeight'
 import { PortionCounter } from './add/Portions'
 import { portionGrams } from './add/portionMath'
 
@@ -102,7 +103,11 @@ function WeightEdit({ entry, per100, onDone }: { entry: Entry; per100: Entry['pe
       {portion && unitGrams !== null && (
         <PortionCounter unit={portion.unit} unitGrams={unitGrams} count={portion.count} onChange={setCount} />
       )}
-      <GramsField label="Вага порції" value={value} onChange={setGrams} autoFocus={!entry.portion} />
+      <CookedWeight name={entry.name} kcal={per100.kcal} value={value} onChange={setGrams}>
+        {(open) => (
+          <GramsField label={open ? 'Суха маса' : 'Вага порції'} value={value} onChange={setGrams} autoFocus={!open && !entry.portion} />
+        )}
+      </CookedWeight>
       <NutrientsPreview value={scale(per100, valid ? g : 0)} />
       <Actions valid={valid} onDelete={() => remove(entry, onDone)} onAgain={() => again(entry, onDone)} />
     </form>

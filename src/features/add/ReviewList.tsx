@@ -8,6 +8,7 @@ import { addEntries } from '@/data/store'
 import { kcal, parseNum } from '@/lib/format'
 import { haptic } from '@/lib/haptics'
 import { useUiStore } from '@/store/ui'
+import { CookedWeight } from './CookedWeight'
 import { FatSecretCredit } from './FatSecretCredit'
 import type { Row } from './review'
 
@@ -121,18 +122,29 @@ export function ReviewList({
                   <X className="size-5" />
                 </button>
               </div>
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  aria-label="Грами"
-                  value={row.grams}
-                  onChange={(e) => update(row.key, { grams: e.target.value })}
-                  className="h-11 w-24 rounded-xl border border-line bg-elevated px-3 text-base outline-none focus:border-primary"
-                />
-                <span className="text-sm text-muted">г</span>
-                <span className="ml-auto text-sm font-bold">{g === null ? '—' : `${kcal(scale(option.per100, g).kcal)} ккал`}</span>
-              </div>
+              <CookedWeight
+                key={option.name}
+                name={option.name}
+                kcal={option.per100.kcal}
+                value={row.grams}
+                onChange={(grams) => update(row.key, { grams })}
+                compact
+              >
+                {(cooking) => (
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label={cooking ? 'Суха маса' : 'Грами'}
+                      value={row.grams}
+                      onChange={(e) => update(row.key, { grams: e.target.value })}
+                      className="h-11 w-24 rounded-xl border border-line bg-elevated px-3 text-base outline-none focus:border-primary"
+                    />
+                    <span className="text-sm text-muted">{cooking ? 'г сухої' : 'г'}</span>
+                    <span className="ml-auto text-sm font-bold">{g === null ? '—' : `${kcal(scale(option.per100, g).kcal)} ккал`}</span>
+                  </div>
+                )}
+              </CookedWeight>
               {others.length > 0 && (
                 <div className="flex flex-col gap-1.5">
                   {(open || preview > 0) && <p className="text-xs text-muted">Інші варіанти — торкніться, щоб вибрати:</p>}

@@ -11,6 +11,7 @@ import { cn } from '@/lib/cn'
 import { grams, kcal, parseNum } from '@/lib/format'
 import { useUiStore } from '@/store/ui'
 import { NutrientsPreview } from '../NutrientsPreview'
+import { CookedWeight } from './CookedWeight'
 import { FoodThumb } from './FoodRow'
 import { PortionChips, PortionCounter, PortionEditor } from './Portions'
 import { portionGrams } from './portionMath'
@@ -133,9 +134,18 @@ export function PortionStep({ item, meal, onDone, onEditFood }: PortionStepProps
         </div>
       )}
 
-      <GramsField label="Скільки з’їли" value={value} onChange={setGrams} autoFocus={!picked && portions.length === 0} />
+      <CookedWeight name={item.name} kcal={p.kcal} value={value} onChange={setGrams}>
+        {(open) => (
+          <GramsField
+            label={open ? 'Суха маса' : 'Скільки з’їли'}
+            value={value}
+            onChange={setGrams}
+            autoFocus={!open && !picked && portions.length === 0}
+          />
+        )}
+      </CookedWeight>
 
-      <div className="-mt-2 flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2">
         {presets.map((n) => (
           <button
             key={n}

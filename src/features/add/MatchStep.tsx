@@ -11,6 +11,7 @@ import { cn } from '@/lib/cn'
 import { grams, kcal, macrosLine, parseNum } from '@/lib/format'
 import { useUiStore } from '@/store/ui'
 import { rankMatches } from './bestMatch'
+import { CookedWeight } from './CookedWeight'
 import { FoodRow, FoodThumb } from './FoodRow'
 
 interface MatchStepProps {
@@ -104,21 +105,25 @@ export function MatchStep({ label, meal, onDone, onSearch }: MatchStepProps) {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            inputMode="decimal"
-            aria-label="Грами"
-            value={value}
-            onChange={(e) => setTyped(e.target.value)}
-            className="h-11 w-24 rounded-xl border border-line bg-elevated px-3 text-base outline-none focus:border-primary"
-          />
-          <span className="text-sm text-muted">г</span>
-          <span className="ml-auto text-right">
-            <span className="block text-sm font-bold">{kcal(total.kcal)} ккал</span>
-            <span className="block text-[11px] text-muted">{macrosLine(total)}</span>
-          </span>
-        </div>
+        <CookedWeight key={item.id} name={item.name} kcal={item.per100.kcal} value={value} onChange={setTyped}>
+          {(cooking) => (
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                inputMode="decimal"
+                aria-label={cooking ? 'Суха маса' : 'Грами'}
+                value={value}
+                onChange={(e) => setTyped(e.target.value)}
+                className="h-11 w-24 rounded-xl border border-line bg-elevated px-3 text-base outline-none focus:border-primary"
+              />
+              <span className="text-sm text-muted">{cooking ? 'г сухої' : 'г'}</span>
+              <span className="ml-auto text-right">
+                <span className="block text-sm font-bold">{kcal(total.kcal)} ккал</span>
+                <span className="block text-[11px] text-muted">{macrosLine(total)}</span>
+              </span>
+            </div>
+          )}
+        </CookedWeight>
 
         <div className="flex flex-wrap gap-2">
           {presets.map((n) => (

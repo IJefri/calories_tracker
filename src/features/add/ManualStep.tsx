@@ -13,6 +13,7 @@ import { labelError, readLabelPhoto } from '@/lib/labelPhoto'
 import { parseNum } from '@/lib/format'
 import { useUiStore } from '@/store/ui'
 import { NutrientsPreview } from '../NutrientsPreview'
+import { CookedWeight } from './CookedWeight'
 import { LabelPhotoButton } from './LabelPhoto'
 import { PortionChips, PortionEditor } from './Portions'
 
@@ -159,7 +160,17 @@ export function ManualStep({
         </p>
       )}
       <Field label="Назва" value={f.name} onChange={set('name')} placeholder="Сирники" autoFocus={!f.name} />
-      <NumberField label="Вага порції" suffix="г" value={f.grams} onChange={set('grams')} autoFocus={!!f.name} />
+      <CookedWeight name={f.name} kcal={n0(f.kcal)} value={f.grams} onChange={set('grams')}>
+        {(open) => (
+          <NumberField
+            label={open ? 'Суха маса' : 'Вага порції'}
+            suffix="г"
+            value={f.grams}
+            onChange={set('grams')}
+            autoFocus={!open && !!f.name}
+          />
+        )}
+      </CookedWeight>
       <p className="-mb-2 text-xs font-medium tracking-wider text-muted uppercase">На 100 г продукту</p>
       <div className="grid grid-cols-2 gap-3">
         <NumberField label="Калорії" suffix="ккал" value={f.kcal} onChange={set('kcal')} />
