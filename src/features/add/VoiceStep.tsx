@@ -42,7 +42,10 @@ async function toRow(item: VoiceItem, key: number, signal: AbortSignal): Promise
   }
   // у закладі магазинний товар із тією ж назвою — не те, що з'їли
   const first: FoodItem[] = item.place ? [] : good.slice(0, 3).map((r) => r.item)
-  const dish = !mine.length && (item.place || (item.branded && !first.length)) ? await findDish(item, signal) : null
+  const lookup = !mine.length && (item.place || (item.branded && !first.length)) ? await findDish(item, signal) : null
+  const dish = typeof lookup === 'object' ? lookup : null
+  // шукали й не знайшли — кажемо це, а не мовчки лишаємо оцінку
+  const missed = typeof lookup === 'string' ? ` · ${lookup}` : ''
   // для закладу з магазинних лишаємо тільки те, де є його назва
   const place = words(item.place)
   const others = ranked
@@ -51,7 +54,7 @@ async function toRow(item: VoiceItem, key: number, signal: AbortSignal): Promise
     .filter((f) => !first.includes(f))
     // українські магазини — попереду закордонних позицій Open Food Facts
     .sort((a, b) => Number(a.source === 'off') - Number(b.source === 'off'))
-  const estimate: Option = { source: 'оцінка ШІ з голосу, без джерела', name: item.name, per100: item.per100 }
+  const estimate: Option = { source: `оцінка ШІ з голосу, без джерела${missed}`, name: item.name, per100: item.per100 }
   return {
     key,
     item,
@@ -62,10 +65,12 @@ async function toRow(item: VoiceItem, key: number, signal: AbortSignal): Promise
     on: true,
   }
 }
-async function findDish({ name, place }: VoiceItem, signal: AbortSignal): Promise<{ option: Option; portion: number | null } | null> {
+/** Варіант з інтернету, а коли його немає — чому (рядком). */
+async function findDish({ name, place }: VoiceItem, signal: AbortSignal): Promise<{ option: Option; portion: number | null } | string> {
   const query = place && !name.toLowerCase().includes(place.toLowerCase()) ? `${place} ${name}` : name
   const dish = await api.findDish(query, signal).catch(() => null)
-  if (!dish?.item) return null
+  if (!dish) return 'пошук в інтернеті не відповів'
+  if (!dish.item) return 'в інтернеті не знайдено'
   const link = (dish.via === 'web' && dish.sourceUrl) || undefined
   return { option: { ...toOption(dish.item), source: dishSource(dish), link }, portion: dish.item.servingGrams }
 }

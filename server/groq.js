@@ -18,6 +18,23 @@ export const SEARCH_MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']
 export const groqConfigured = () => Boolean(process.env.GROQ_API_KEY)
 
 /**
+ * Модель з пошуком інколи віддає відповідь викликом неіснуючого інструмента «json»: Groq це відхиляє,
+ * але саму відповідь повертає в помилці.
+ * @param {string} body
+ * @returns {string | null}
+ */
+export function jsonToolAnswer(body) {
+  try {
+    const { code, failed_generation: failed } = JSON.parse(body).error
+    if (code !== 'tool_use_failed') return null
+    const made = JSON.parse(failed)
+    return made.name === 'json' && made.arguments ? JSON.stringify(made.arguments) : null
+  } catch {
+    return null
+  }
+}
+
+/**
  * @param {string} path @param {RequestInit} init @param {typeof fetch} fetchImpl
  * @returns {Promise<any>}
  */
@@ -34,8 +51,11 @@ async function call(path, init, fetchImpl) {
     throw new HttpError(502, 'ai_unavailable')
   }
   if (!res.ok) {
-    console.error('groq error', res.status, path, (await res.text().catch(() => '')).slice(0, 500))
+    const body = await res.text().catch(() => '')
+    console.error('groq error', res.status, path, body.slice(0, 500))
     if (res.status === 429) throw new HttpError(429, 'ai_rate_limited')
+    const answer = jsonToolAnswer(body)
+    if (answer) return { choices: [{ message: { content: answer } }] }
     throw new HttpError(502, 'ai_unavailable')
   }
   return res.json().catch(() => null)
