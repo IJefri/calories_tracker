@@ -1,0 +1,93 @@
+/**
+ * Groq — запасний шлях, коли всі моделі Gemini вичерпали ліміт або не відповідають.
+ * Увімкнено, лише якщо є GROQ_API_KEY (console.groq.com → API Keys).
+ * Голос: Whisper перетворює запис на текст, далі текст розбирає мовна модель. Фото — Qwen (бачить картинки).
+ */
+import { HttpError } from './http.js'
+
+const API = 'https://api.groq.com/openai/v1'
+const SPEECH_MODEL = 'whisper-large-v3'
+export const GROQ_TEXT_MODEL = 'openai/gpt-oss-120b'
+export const GROQ_VISION_MODEL = 'qwen/qwen3.8-27b'
+
+export const groqConfigured = () => Boolean(process.env.GROQ_API_KEY)
+
+/**
+ * @param {string} path @param {RequestInit} init @param {typeof fetch} fetchImpl
+ * @returns {Promise<any>}
+ */
+async function call(path, init, fetchImpl) {
+  /** @type {Response} */
+  let res
+  try {
+    res = await fetchImpl(`${API}${path}`, {
+      ...init,
+      headers: { ...init.headers, Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
+    })
+  } catch (err) {
+    console.error('groq fetch failed', path, err instanceof Error ? `${err.name}: ${err.message}` : err)
+    throw new HttpError(502, 'ai_unavailable')
+  }
+  if (!res.ok) {
+    console.error('groq error', res.status, path, (await res.text().catch(() => '')).slice(0, 500))
+    if (res.status === 429) throw new HttpError(429, 'ai_rate_limited')
+    throw new HttpError(502, 'ai_unavailable')
+  }
+  return res.json().catch(() => null)
+}
+
+/**
+ * Запис голосу (base64 WAV) → текст.
+ * @param {{ data: string, signal?: AbortSignal, fetchImpl?: typeof fetch }} opts
+ * @returns {Promise<string>}
+ */
+export async function groqTranscribe({ data, signal, fetchImpl = fetch }) {
+  const form = new FormData()
+  form.set('file', new Blob([Buffer.from(data, 'base64')], { type: 'audio/wav' }), 'speech.wav')
+  form.set('model', SPEECH_MODEL)
+  form.set('language', 'uk')
+  form.set('response_format', 'json')
+  const out = await call('/audio/transcriptions', { method: 'POST', body: form, ...(signal ? { signal } : {}) }, fetchImpl)
+  return typeof out?.text === 'string' ? out.text.trim() : ''
+}
+
+/**
+ * Запит до мовної моделі з відповіддю-JSON. Схему описуємо в інструкції (режим JSON її не гарантує —
+ * відповідь далі все одно проходить очищення в api/ai.js).
+ * @param {{
+ *   system: string, content: string | object[], schema: Record<string, unknown>, model: string,
+ *   reasoning: 'none' | 'low', maxTokens: number, signal?: AbortSignal, fetchImpl?: typeof fetch,
+ * }} opts
+ * @returns {Promise<unknown>}
+ */
+export async function groqJson({ system, content, schema, model, reasoning, maxTokens, signal, fetchImpl = fetch }) {
+  const out = await call(
+    '/chat/completions',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        messages: [
+          {
+            role: 'system',
+            content: `${system}\n\nВідповідай лише одним JSON-об'єктом з усіма полями за схемою:\n${JSON.stringify(schema)}`,
+          },
+          { role: 'user', content },
+        ],
+        response_format: { type: 'json_object' },
+        reasoning_effort: reasoning,
+        max_completion_tokens: maxTokens,
+        temperature: 0.2,
+      }),
+      ...(signal ? { signal } : {}),
+    },
+    fetchImpl,
+  )
+  try {
+    return JSON.parse(out.choices[0].message.content)
+  } catch {
+    console.error('groq bad response', JSON.stringify(out)?.slice(0, 300))
+    throw new HttpError(502, 'ai_bad_response')
+  }
+}

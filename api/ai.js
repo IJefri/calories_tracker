@@ -10,6 +10,7 @@
  * за датою сервера): це захищає кредит в AI Studio.
  */
 import { geminiConfigured, geminiJson } from '../server/gemini.js'
+import { GROQ_TEXT_MODEL, GROQ_VISION_MODEL, groqConfigured, groqJson, groqTranscribe } from '../server/groq.js'
 import { HttpError, handler, readJson, send } from '../server/http.js'
 import { KEYS, parseStored, redis } from '../server/store.js'
 import { LIMITS } from '../shared/model.js'
@@ -205,11 +206,45 @@ function audioOf(body) {
   return { data, mime }
 }
 
+/** Увесь запит має вкластися в ліміт функції (60 с у vercel.json). */
+const TOTAL_MS = 56_000
+/** Коли є запасний Groq, на Gemini відводимо менше, щоб йому лишився час. */
+const GEMINI_WITH_BACKUP_MS = 40_000
+
+/**
+ * Спершу Gemini; не відповів чи вичерпав ліміт — Groq (якщо є ключ).
+ * @param {Parameters<typeof geminiJson>[0]} request
+ * @param {(signal: AbortSignal) => Promise<unknown>} backup
+ * @param {boolean} onlyBackup — одразу Groq (перевірка запасного шляху)
+ */
+async function withBackup(request, backup, onlyBackup) {
+  if (!groqConfigured()) return geminiJson(request)
+  const started = Date.now()
+  let failure
+  if (!onlyBackup) {
+    try {
+      return await geminiJson({ ...request, timeoutMs: GEMINI_WITH_BACKUP_MS })
+    } catch (err) {
+      failure = err
+    }
+    console.error('gemini failed, using groq')
+  }
+  try {
+    return await backup(AbortSignal.timeout(Math.max(1, TOTAL_MS - (Date.now() - started))))
+  } catch (err) {
+    // обидва не впорались — людині показуємо причину від основного
+    throw failure ?? err
+  }
+}
+
 export default handler(['GET', 'POST'], async (req, res) => {
   const r = redis()
   const configured = geminiConfigured()
 
-  if (req.method === 'GET') return send(res, 200, { configured, left: configured ? await callsLeft(r) : 0 })
+  if (req.method === 'GET') {
+    const left = configured ? await callsLeft(r) : 0
+    return send(res, 200, { configured, left, ...(groqConfigured() ? { backup: true } : {}) })
+  }
 
   const body = readJson(req)
   if (body.action !== 'label' && body.action !== 'voice') throw new HttpError(400, 'unknown_action')
@@ -217,31 +252,66 @@ export default handler(['GET', 'POST'], async (req, res) => {
   if (body.action === 'voice') {
     const audio = audioOf(body)
     const left = await takeCall(r)
-    const raw = await geminiJson({
-      system: VOICE_SYSTEM,
-      input: [
-        { type: 'text', text: 'Запиши, що людина з’їла.' },
-        { type: 'audio', data: audio.data, mime_type: audio.mime },
-      ],
-      schema: VOICE_SCHEMA,
-      maxOutputTokens: 4096,
-      // для звуку беремо новішу модель: 3.x на записах не вкладалися в строк
-      model: VOICE_MODEL,
-    })
+    const raw = await withBackup(
+      {
+        system: VOICE_SYSTEM,
+        input: [
+          { type: 'text', text: 'Запиши, що людина з’їла.' },
+          { type: 'audio', data: audio.data, mime_type: audio.mime },
+        ],
+        schema: VOICE_SCHEMA,
+        maxOutputTokens: 4096,
+        // для звуку беремо новішу модель: 3.x на записах не вкладалися в строк
+        model: VOICE_MODEL,
+      },
+      async (signal) => {
+        const heard = await groqTranscribe({ data: audio.data, signal })
+        if (!heard) return { heard: '', items: [] }
+        const out = await groqJson({
+          system: VOICE_SYSTEM,
+          content: `Розшифровка запису: «${heard}». Запиши, що людина з’їла.`,
+          schema: VOICE_SCHEMA,
+          model: GROQ_TEXT_MODEL,
+          reasoning: 'low',
+          maxTokens: 3000,
+          signal,
+        })
+        return { ...obj(out), heard }
+      },
+      body.provider === 'groq',
+    )
     return send(res, 200, { voice: sanitizeVoice(raw), left })
   }
   const image = imageOf(body)
   const left = await takeCall(r)
 
-  const raw = await geminiJson({
-    system: LABEL_SYSTEM,
-    input: [
-      { type: 'text', text: 'Прочитай харчову цінність з етикетки або впізнай товар на фото.' },
-      { type: 'image', data: image.data, mime_type: image.mime },
-    ],
-    schema: LABEL_SCHEMA,
-    // роздуми моделі теж рахуються в ліміт — із запасом, щоб складне фото не обрізало відповідь
-    maxOutputTokens: 4096,
-  })
+  const ask = 'Прочитай харчову цінність з етикетки або впізнай товар на фото.'
+  const raw = await withBackup(
+    {
+      system: LABEL_SYSTEM,
+      input: [
+        { type: 'text', text: ask },
+        { type: 'image', data: image.data, mime_type: image.mime },
+      ],
+      schema: LABEL_SCHEMA,
+      // роздуми моделі теж рахуються в ліміт — із запасом, щоб складне фото не обрізало відповідь
+      maxOutputTokens: 4096,
+    },
+    (signal) =>
+      groqJson({
+        system: LABEL_SYSTEM,
+        content: [
+          { type: 'text', text: ask },
+          { type: 'image_url', image_url: { url: `data:${image.mime};base64,${image.data}` } },
+        ],
+        schema: LABEL_SCHEMA,
+        model: GROQ_VISION_MODEL,
+        // без роздумів: швидше й не з'їдає ліміт токенів за хвилину
+        reasoning: 'none',
+        maxTokens: 1500,
+        signal,
+      }),
+    body.provider === 'groq',
+  )
   send(res, 200, { label: sanitizeLabel(raw), left })
 })

@@ -52,24 +52,28 @@ export function interactionText(data) {
  * інше — 502 ai_unavailable / ai_bad_response.
  * @param {{
  *   system: string, input: GeminiPart[], schema: Record<string, unknown>,
- *   maxOutputTokens?: number, fetchImpl?: typeof fetch, model?: string,
+ *   maxOutputTokens?: number, fetchImpl?: typeof fetch, model?: string, timeoutMs?: number,
  * }} opts model — з якої моделі почати (типово geminiModel())
  * @returns {Promise<unknown>}
  */
-export async function geminiJson({ system, input, schema, maxOutputTokens = 4096, fetchImpl = fetch, model: first }) {
+export async function geminiJson({
+  system, input, schema, maxOutputTokens = 4096, fetchImpl = fetch, model: first, timeoutMs = TIMEOUT_MS,
+}) {
   const key = process.env.GEMINI_API_KEY
   if (!key) throw new HttpError(503, 'ai_not_configured')
   /** @type {any} */
   let res
   // один строк на всі спроби — щоб разом вкластися в ліміт функції
-  const deadline = Date.now() + TIMEOUT_MS
+  const deadline = Date.now() + timeoutMs
+  // коли строк коротший (є ще запасний Groq), і першу модель чекаємо менше — щоб лишився час на другу
+  const firstTryMs = Math.min(FIRST_TRY_MS, Math.round(timeoutMs * 0.6))
   const models = [...new Set([first ?? geminiModel(), geminiModel(), ...FALLBACK_MODELS])]
   let limited = false // хоч одна модель відмовила через ліміт
   const failed = () => new HttpError(limited ? 429 : 502, limited ? 'ai_rate_limited' : 'ai_unavailable')
   for (const [i, model] of models.entries()) {
     const last = i === models.length - 1
     const left = Math.max(1, deadline - Date.now())
-    const signal = AbortSignal.timeout(i === 0 ? Math.min(left, FIRST_TRY_MS) : left)
+    const signal = AbortSignal.timeout(i === 0 ? Math.min(left, firstTryMs) : left)
     try {
       res = await fetchImpl(API_URL, {
         method: 'POST',
