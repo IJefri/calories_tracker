@@ -30,7 +30,7 @@ import { obj, str } from '../shared/validate.js'
  * query — запит для пошуку товару в каталогах, коли на фото сама упаковка без таблиці.
  */
 
-const DAILY_LIMIT = Math.max(1, Number(process.env.AI_DAILY_LIMIT) || 20)
+const DAILY_LIMIT = Math.max(1, Number(process.env.AI_DAILY_LIMIT) || 100)
 const TTL_SEC = 2 * 24 * 60 * 60
 /** Стиснене на телефоні фото — кілька сотень КБ; більше не приймаємо (ліміт тіла запиту Vercel ~4,5 МБ). */
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024
