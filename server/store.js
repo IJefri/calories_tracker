@@ -58,7 +58,7 @@ export const KEYS = {
   /** @param {string} date */
   foodMix: (date) => `ct:foodmix:${date}`,
   /** @param {string} query */
-  dish: (query) => `ct:dish:v3:${query}`,
+  dish: (query) => `ct:dish:v4:${query}`,
   /** @param {string} date */
   aiCount: (date) => `ct:ai:count:${date}`,
 }
