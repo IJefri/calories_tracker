@@ -178,7 +178,7 @@ export const api = {
   readLabel: (image: string, mimeType: string, signal?: AbortSignal) =>
     request<{ label: LabelReading; left: number }>('POST', '/api/ai', { action: 'label', image, mimeType }, {
       ...(signal ? { signal } : {}),
-      timeoutMs: 35_000,
+      timeoutMs: 60_000,
     }),
 
   /** Продукт за штрихкодом (сканер): ті самі джерела, перший знайдений; [] — ніде немає. */
