@@ -10,7 +10,6 @@ import { round1 } from '../shared/nutrition.js'
 import { obj, str } from '../shared/validate.js'
 import { geminiJson } from './gemini.js'
 import { SEARCH_MODELS, groqConfigured, groqSearch } from './groq.js'
-import { HttpError } from './http.js'
 
 /** @typedef {import('../shared/model.js').FoodItem} FoodItem */
 /** @typedef {{ item: FoodItem | null, via: 'web' | 'memory', sourceUrl: string | null }} Dish */
@@ -119,10 +118,9 @@ export async function lookupDish(query) {
         const dish = toDish(parseAnswer(text))
         if (dish) return { ...dish, via: 'web' }
         break
-      } catch (err) {
+      } catch {
+        // ліміт за хвилину чи зірваний пошук (output_parse_failed) — пробуємо другу модель
         console.error('dish web search failed', model)
-        // наступна модель — лише коли в цієї вичерпано ліміт
-        if (!(err instanceof HttpError && err.status === 429)) break
       }
     }
   }

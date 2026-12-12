@@ -43,7 +43,11 @@ async function toRow(item: VoiceItem, key: number, signal: AbortSignal): Promise
   // у закладі магазинний товар із тією ж назвою — не те, що з'їли
   const first: FoodItem[] = item.place ? [] : good.slice(0, 3).map((r) => r.item)
   const dish = !mine.length && (item.place || (item.branded && !first.length)) ? await findDish(item, signal) : null
-  const others = ranked.map((r) => r.item).filter((f) => !first.includes(f))
+  // для закладу з магазинних лишаємо тільки те, де збіглися всі слова
+  const others = ranked
+    .filter((r) => !item.place || r.exact)
+    .map((r) => r.item)
+    .filter((f) => !first.includes(f))
   const estimate: Option = { source: 'орієнтовно', name: item.name, per100: item.per100 }
   return {
     key,
