@@ -39,7 +39,7 @@ function kcalOf(v) {
 /**
  * Товар із пошуку Zakaz.ua → FoodItem, або null, якщо товар непридатний (немає калорій тощо).
  * @param {unknown} product
- * @param {ZakazSource} [source]
+ * @param {ZakazSource} [store]
  * @returns {FoodItem | null}
  */
 export function normalizeZakaz(product, store = 'zakaz') {
