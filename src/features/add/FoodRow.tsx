@@ -36,6 +36,8 @@ const SOURCE_ICONS: Partial<Record<FoodSource, { src: string; label: string }>> 
   novus: { src: `${import.meta.env.BASE_URL}sources/novus.svg`, label: 'Novus' },
   zakaz: { src: `${import.meta.env.BASE_URL}sources/auchan.svg`, label: 'Auchan' },
   off: { src: `${import.meta.env.BASE_URL}sources/off.png`, label: 'Open Food Facts' },
+  varus: { src: `${import.meta.env.BASE_URL}sources/varus.svg`, label: 'Varus' },
+  basic: { src: `${import.meta.env.BASE_URL}sources/basic.svg`, label: 'Довідник' },
 }
 
 interface FoodRowProps {

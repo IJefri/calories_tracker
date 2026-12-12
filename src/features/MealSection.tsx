@@ -110,8 +110,9 @@ export function MealSection({ meal, entries }: MealSectionProps) {
 const shopOf = (url: string) =>
   url.startsWith('https://novus.')
     ? { icon: `${import.meta.env.BASE_URL}sources/novus.svg`, name: 'Новусі' }
-    : { icon: `${import.meta.env.BASE_URL}sources/silpo.png`, name: 'Сільпо' }
-
+    : url.startsWith('https://varus.')
+      ? { icon: `${import.meta.env.BASE_URL}sources/varus.svg`, name: 'Varus' }
+      : { icon: `${import.meta.env.BASE_URL}sources/silpo.png`, name: 'Сільпо' }
 /** Наскільки потягнути рядок уліво, щоб видалити (або швидкий змах). */
 const DELETE_DISTANCE = 96
 

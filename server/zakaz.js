@@ -6,10 +6,11 @@
  * Як і в Сільпо, це не документований публічний API, а той, з яким працює сайт zakaz.ua,
  * тож усе, що приходить, перевіряємо, а при збої пошук іде в Open Food Facts.
  */
+import { rank } from '../shared/match.js'
 import { CATALOG_CODE_RE, CATALOG_IMAGE_RE, LIMITS, SHOP_URL_RE, canonicalEan } from '../shared/model.js'
 import { round1 } from '../shared/nutrition.js'
 import { obj, str } from '../shared/validate.js'
-import { fetchJson, parseNumber, rankByQuery } from './catalog.js'
+import { fetchJson, parseNumber } from './catalog.js'
 import { HttpError, timeLeft } from './http.js'
 import { USER_AGENT } from './off.js'
 
@@ -100,7 +101,8 @@ export async function searchZakaz(query, { deadline = Infinity, fetchImpl = fetc
   /** @type {FoodItem[]} */
   const results = []
   const seen = new Set()
-  for (const p of rankByQuery(/** @type {(Record<string, unknown> & { title: string })[]} */ (products), query)) {
+  const named = products.map((p) => ({ name: String(p.title), p }))
+  for (const { item: { p } } of rank(named, query)) {
     const item = normalizeZakaz(p, source)
     if (!item || seen.has(item.id)) continue
     seen.add(item.id)

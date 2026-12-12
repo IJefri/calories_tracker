@@ -1,51 +1,9 @@
 /**
- * Спільне для магазинних каталогів (server/silpo.js, server/zakaz.js):
- * запит JSON з таймаутом, розбір чисел і пересортування видачі під запит.
+ * Спільне для магазинних каталогів (server/silpo.js, server/zakaz.js, server/varus.js):
+ * запит JSON з таймаутом і розбір чисел. Відбір товарів під запит — shared/match.js.
  */
 import { HttpError } from './http.js'
 import { USER_AGENT } from './off.js'
-
-/** Слова з назви/запиту: літери й цифри, апостроф — один варіант. @param {string} s */
-function words(s) {
-  return s
-    .toLowerCase()
-    .replace(/[’ʼ`]/g, "'")
-    .split(/[^\p{L}\d']+/u)
-    .filter(Boolean)
-}
-
-/**
- * Основа слова без закінчення: «курячі» → «куря», «яйця» → «яйц», «сир» → «сир».
- * Грубо, але досить, щоб «курячі яйця» знаходило «Яйця курячі С1».
- * @param {string} w
- */
-function stem(w) {
-  return w.length > 4 ? w.slice(0, -2) : w.length === 4 ? w.slice(0, 3) : w
-}
-
-/**
- * Пересортування видачі під запит (пошук магазинів неточний): спершу ті, де є більше
- * слів запиту, серед них — ті, що з такого слова починаються («Банан чіпси» вище за
- * «Пюре з бананом»). Товари без жодного слова запиту відкидаються; решта зберігає порядок джерела.
- * @template {{ title: string }} T
- * @param {T[]} items
- * @param {string} query
- * @returns {T[]}
- */
-export function rankByQuery(items, query) {
-  const stems = words(query).map(stem)
-  if (stems.length === 0) return items
-  return items
-    .map((item, index) => {
-      const title = words(item.title)
-      const matched = stems.filter((s) => title.some((w) => w.startsWith(s))).length
-      const leads = stems.some((s) => title[0]?.startsWith(s)) ? 1 : 0
-      return { item, index, score: matched * 2 + leads, matched }
-    })
-    .filter((r) => r.matched > 0)
-    .sort((a, b) => b.score - a.score || a.index - b.index)
-    .map((r) => r.item)
-}
 
 /**
  * Перше число з поля каталогу: 16, "16", "489,6", "14.00г".

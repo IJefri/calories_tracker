@@ -1,12 +1,13 @@
 import { Images, LoaderCircle } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { rank } from '@shared/match.js'
 import { type FoodItem, type MealType } from '@shared/model.js'
 import { api, type ShotItem } from '@/data/api'
 import { filterFoods } from '@/data/search'
 import { useDataStore } from '@/data/store'
 import { MAX_SHOTS, compressPhoto, labelError } from '@/lib/labelPhoto'
 import { ReviewList } from './ReviewList'
-import { findProducts, gap, root, toOption, words, type Option, type Row } from './review'
+import { findProducts, toOption, type Option, type Row } from './review'
 
 /** Вибір із галереї: без capture iPhone пропонує «Медіатеку», а не лише камеру. */
 export function GalleryPicker({
@@ -36,20 +37,6 @@ export function GalleryPicker({
   )
 }
 
-const percent = (s: string) => /(\d+(?:[.,]\d+)?)\s*%/.exec(s)?.[1]?.replace(',', '.')
-
-
-/** Частка слів із назви на зображенні, які є в назві товару (0…1); інша жирність — штраф. */
-function likeness(f: FoodItem, name: string): number {
-  const want = [...new Set(words(name).filter((w) => w.length > 2 && !/^\d/.test(w)).map(root))]
-  if (!want.length) return 0
-  const have = words(f.name)
-  const share = want.filter((s) => have.some((w) => w.startsWith(s))).length / want.length
-  const a = percent(name)
-  const b = percent(f.name)
-  return a && b && a !== b ? share - 0.3 : share
-}
-
 /**
  * Варіанти для товару із зображення. Якщо на ньому є харчова цінність — вона перша. Інакше той самий
  * товар із моїх страв чи каталогу (за назвою), а коли такого немає — типові значення від Gemini.
@@ -57,17 +44,16 @@ function likeness(f: FoodItem, name: string): number {
 async function toRow(item: ShotItem, key: number, signal: AbortSignal): Promise<Row> {
   const mine = filterFoods(useDataStore.getState().foods, item.query).slice(0, 3)
   const found = await findProducts(item.query, signal)
-  const fresh = found.filter((f) => !mine.some((m) => m.id === f.id))
-  const same = (list: FoodItem[]) =>
-    list
-      .map((f) => ({ f, score: likeness(f, item.name) }))
-      .filter((x) => x.score >= 0.75)
-      .sort((a, b) => b.score - a.score || gap(a.f, item) - gap(b.f, item))
-      .map((x) => x.f)
-  const sameMine = same(mine)
-  const sameShop = same(fresh).slice(0, 3)
-  const matched = [...sameMine, ...sameShop]
-  const rest = [...mine, ...fresh].filter((f) => !matched.includes(f)).slice(0, 6)
+  const all: FoodItem[] = [...mine, ...found.filter((f) => !mine.some((m) => m.id === f.id))]
+  const ranked = rank(all, item.name)
+  // назва на зображенні довга, тож «той самий товар» — збіглася майже вся назва й жирність
+  const matched = ranked
+    .filter((r) => r.exact || (r.coverage >= 0.85 && !r.conflict))
+    .slice(0, 3)
+    .map((r) => r.item)
+  const rest = all.filter((f) => !matched.includes(f))
+  const near = ranked.map((r) => r.item).filter((f) => !matched.includes(f))
+  const others = [...near, ...rest.filter((f) => !near.includes(f))].slice(0, 6)
   const screen: Option = {
     source: 'зі скріншота',
     name: item.name,
@@ -80,8 +66,8 @@ async function toRow(item: ShotItem, key: number, signal: AbortSignal): Promise<
     item,
     grams: String(item.grams),
     options: item.fromScreen
-      ? [screen, ...[...matched, ...rest].map(toOption)]
-      : [...matched.map(toOption), estimate, ...rest.map(toOption)],
+      ? [screen, ...[...matched, ...others].map(toOption)]
+      : [...matched.map(toOption), estimate, ...others.map(toOption)],
     selected: 0,
     on: true,
   }

@@ -1,5 +1,6 @@
 import { LoaderCircle, Mic, Square } from 'lucide-react'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { nutritionGap, rank, similarNutrition } from '@shared/match.js'
 import { type FoodItem, type MealType } from '@shared/model.js'
 import { api, type VoiceItem } from '@/data/api'
 import { filterFoods } from '@/data/search'
@@ -8,7 +9,7 @@ import { haptic } from '@/lib/haptics'
 import { labelError } from '@/lib/labelPhoto'
 import { MAX_SECONDS, startRecording, toWavBase64, type Recording } from '@/lib/voice'
 import { ReviewList } from './ReviewList'
-import { PREPARATION, findProducts, gap, hasAll, stem, toOption, words, type Option, type Row } from './review'
+import { findProducts, toOption, type Option, type Row } from './review'
 
 type State =
   | { s: 'idle'; error?: string }
@@ -17,92 +18,39 @@ type State =
   | { s: 'review'; heard: string; rows: Row[] }
 
 
-/** Готові страви й перероблене: беремо, лише якщо саме це й назвали. */
-const OTHER_FOOD = ['з', 'із', 'зі', 'боул', 'салат', 'копчен', 'сушен', 'чіпс', 'шоколадн']
-
-/** Інша страва з тим самим словом у назві (боул, котлета «з …», копчене тощо). */
-function isOtherFood(name: string[], query: string[]): boolean {
-  // короткі слова («з») порівнюємо цілком, довші — як частину слова (сирокопчене, копчене)
-  const has = (list: string[], m: string) => list.some((w) => (m.length > 3 ? w.includes(m) : w === m))
-  return OTHER_FOOD.some((m) => has(name, m) && !has(query, m))
-}
-
 /**
- * Чим більше, тим ближча назва до сказаного: той самий вид продукту — вище, а марка (слово з великої
- * літери) важить утричі більше за смак, щоб замість неї не підставився чужий товар.
- */
-function closeness(f: FoodItem, item: VoiceItem): number {
-  const name = words(f.name)
-  const query = words(item.query).filter((w) => w.length > 1 && !PREPARATION.test(w))
-  const capital = item.name.split(/\s+/).slice(1).filter((w) => /^[«"]?\p{Lu}/u.test(w))
-  const brands = new Set(words(capital.join(' ')))
-  let got = 0
-  let total = 0
-  for (const w of query) {
-    const weight = brands.has(w) ? 3 : 1
-    total += weight
-    if (name.some((n) => n.startsWith(stem(w)))) got += weight
-  }
-  const main = query[0]
-  const sameKind = main !== undefined && name.slice(0, 3).some((n) => n.startsWith(stem(main))) && !isOtherFood(name, query)
-  return (total ? got / total : 0) + (sameKind ? 1 : 0)
-}
-
-/**
- * Товар із Сільпо чи Novus годиться для названого без марки («гречка», «банан»): усі слова запиту є
- * в назві, головне — на її початку, це не інша страва, а калорії й БЖВ близькі до типових. Останнє
- * важливо: для вареної гречки суха крупа з полиці дала б утричі більше калорій.
- */
-function fitsGeneric(f: FoodItem, item: VoiceItem): boolean {
-  if (f.source !== 'silpo' && f.source !== 'novus') return false
-  const name = words(f.name)
-  const query = words(item.query).filter((w) => !PREPARATION.test(w))
-  const stems = query.map(stem)
-  const main = stems[0]
-  if (!main || !name.slice(0, 2).some((w) => w.startsWith(main))) return false
-  if (!stems.every((s) => name.some((w) => w.startsWith(s)))) return false
-  if (isOtherFood(name, query)) return false
-  const close = (a: number, b: number, min: number) => Math.abs(a - b) <= Math.max(b * 0.35, min)
-  const p = f.per100
-  const q = item.per100
-  return (
-    close(p.kcal, q.kcal, 20) && close(p.protein, q.protein, 4) && close(p.fat, q.fat, 4) && close(p.carbs, q.carbs, 5)
-  )
-}
-
-/**
- * Варіанти для продукту: спершу мої страви. Далі, якщо названо марку, — лише саме цей товар із каталогів;
- * якщо ні — схожий товар із Сільпо чи Novus. Коли такого немає — типові значення від Gemini з тією назвою,
- * яку сказали: чужий товар наперед не ставимо, він лишається серед інших варіантів.
+ * Варіанти для продукту: спершу мої страви. Далі першими — лише саме те, що назвали (shared/match.js).
+ * Без марки («гречка», «банан») ще й калорії та БЖВ мають бути близькі до типових (для вареної гречки
+ * суха крупа дала б утричі більше), а довідник простих продуктів — попереду магазинних. Коли такого
+ * немає — типові значення від Gemini з тією назвою, яку сказали; схожі лишаються нижче.
  */
 async function toRow(item: VoiceItem, key: number, signal: AbortSignal): Promise<Row> {
   const mine = filterFoods(useDataStore.getState().foods, item.query).slice(0, 3)
   const found = await findProducts(item.query, signal)
-  const fresh = found.filter((f) => !mine.some((m) => m.id === f.id))
-  // найсхожіший — першим; за рівності лишається порядок пошуку (Сільпо перед Novus)
-  const fits = item.branded
-    ? []
-    : fresh.filter((f) => fitsGeneric(f, item)).sort((a, b) => gap(a, item) - gap(b, item)).slice(0, 3)
-  const ranked = fresh.filter((f) => !fits.includes(f)).sort((a, b) => closeness(b, item) - closeness(a, item))
-  const named = item.branded ? ranked.filter((f) => hasAll(f, item.query)).slice(0, 3) : []
-  const first = (item.branded ? named : fits).map(toOption)
-  const others = ranked.filter((f) => !named.includes(f)).slice(0, 6).map(toOption)
+  const ranked = rank(
+    found.filter((f) => !mine.some((m) => m.id === f.id)),
+    item.query,
+  )
+  const good = ranked.filter((r) => r.exact && (item.branded || similarNutrition(r.item.per100, item.per100)))
+  if (!item.branded) {
+    good.sort(
+      (a, b) =>
+        Number(b.item.source === 'basic') - Number(a.item.source === 'basic') ||
+        nutritionGap(a.item.per100, item.per100) - nutritionGap(b.item.per100, item.per100),
+    )
+  }
+  const first: FoodItem[] = good.slice(0, 3).map((r) => r.item)
+  const others = ranked.map((r) => r.item).filter((f) => !first.includes(f))
   const estimate: Option = { source: 'орієнтовно', name: item.name, per100: item.per100 }
   return {
     key,
     item,
     grams: String(item.grams),
-    options: [
-      ...mine.map(toOption),
-      ...first,
-      estimate,
-      ...others,
-    ],
+    options: [...mine.map(toOption), ...first.map(toOption), estimate, ...others.slice(0, 8).map(toOption)],
     selected: 0,
     on: true,
   }
 }
-
 function micError(err: unknown): string {
   if (err instanceof DOMException && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) {
     return 'Немає доступу до мікрофона — дозволь його для цього сайту в налаштуваннях.'

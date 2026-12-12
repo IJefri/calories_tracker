@@ -9,10 +9,11 @@
  * Харчова цінність є лише в картці товару, тому один пошук — це запит списку
  * й до DETAILS запитів карток паралельно (~150 мс разом). Результат кешується на добу.
  */
+import { rank } from '../shared/match.js'
 import { CATALOG_CODE_RE, CATALOG_IMAGE_RE, LIMITS, canonicalEan } from '../shared/model.js'
 import { round1 } from '../shared/nutrition.js'
 import { obj, str } from '../shared/validate.js'
-import { fetchJson, parseNumber, rankByQuery } from './catalog.js'
+import { fetchJson, parseNumber } from './catalog.js'
 import { HttpError, timeLeft } from './http.js'
 
 /** @typedef {import('../shared/model.js').FoodItem} FoodItem */
@@ -115,8 +116,10 @@ export async function searchSilpo(query, { deadline = Infinity, fetchImpl = fetc
   const items = (Array.isArray(list.items) ? list.items : [])
     .map(obj)
     .filter((it) => typeof it.title === 'string' && typeof it.slug === 'string' && SLUG_RE.test(it.slug))
-  const top = rankByQuery(/** @type {(Record<string, unknown> & { title: string, slug: string })[]} */ (items), query)
+  const named = items.map((it) => ({ name: String(it.title), brand: typeof it.brandTitle === 'string' ? it.brandTitle : null, it }))
+  const top = rank(named, query)
     .slice(0, DETAILS)
+    .map((r) => r.item.it)
   if (top.length === 0) return { results: [], partial: false }
 
   const timeout = Math.min(DETAIL_TIMEOUT_MS, timeLeft(deadline))

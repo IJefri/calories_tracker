@@ -2,7 +2,8 @@ import { afterEach, beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { setRedisClient } from '../server/store.js'
 import { normalizeOffHit } from '../server/off.js'
-import { rankByQuery } from '../server/catalog.js'
+import { findBasics } from '../shared/basics.js'
+import { rank as rankItems, storeQuery } from '../shared/match.js'
 import { normalizeSilpo, silpoNutrients } from '../server/silpo.js'
 import { normalizeZakaz } from '../server/zakaz.js'
 import { sanitizeFood } from '../shared/validate.js'
@@ -142,16 +143,26 @@ test('Сільпо: нормалізація товару', () => {
   assert.equal(normalizeSilpo(silpoItem(), silpoDetail(null)), null)
 })
 
-test('Сільпо: пересортування під запит', () => {
-  const titles = ['Куряче філе', 'Кабаноси курячі', 'Пюре з бананом', 'Яйця курячі С1', 'Банан', 'Хліб']
-  const rank = (q) => rankByQuery(titles.map((title) => ({ title })), q).map((i) => i.title)
-  // усі слова запиту — вище; з першого слова назви — ще вище; без жодного слова — геть
-  assert.deepEqual(rank('курячі яйця'), ['Яйця курячі С1', 'Куряче філе', 'Кабаноси курячі'])
-  assert.deepEqual(rank('банан'), ['Банан', 'Пюре з бананом'])
+test('підбір: саме той товар — першим, чужа марка й інша страва — нижче', () => {
+  const names = (titles, q) => rankItems(titles.map((name) => ({ name })), q).map((r) => r.item.name)
+  // без жодного слова запиту — геть; названий продукт на початку назви — вище
+  assert.deepEqual(names(['Куряче філе', 'Яйця курячі С1', 'Хліб'], 'курячі яйця'), ['Яйця курячі С1', 'Куряче філе'])
+  assert.deepEqual(names(['Чіпси бананові', 'Банан'], 'банан'), ['Банан', 'Чіпси бананові'])
+  assert.equal(names(['Йогурт Чудо персик', 'Йогурт Галичина персик 1,5%'], 'йогурт Галичина персик')[0], 'Йогурт Галичина персик 1,5%')
+  // марку, яку кажуть українською, шукаємо в тому написанні, що в магазинах
+  assert.equal(storeQuery('Кока-кола'), 'coca cola')
+  assert.deepEqual(names(['Халва Фантазія', 'Напій Fanta апельсин'], 'фанта'), ['Напій Fanta апельсин'])
   // апостроф будь-якого виду
-  assert.equal(rankByQuery([{ title: 'Сир з коров’ячого молока' }], "коров'яче").length, 1)
+  assert.equal(names(['Сир з коров’ячого молока'], "коров'яче").length, 1)
 })
 
+test('довідник: прості продукти без марки', () => {
+  assert.equal(findBasics('банан')[0]?.name, 'Банан свіжий')
+  assert.equal(findBasics('гречка')[0]?.name, 'Гречка варена')
+  assert.equal(findBasics('суха гречка')[0]?.name, 'Гречка суха (крупа)')
+  assert.deepEqual(findBasics('йогурт Галичина персик'), [])
+  assert.ok(findBasics('курячі яйця').every((f) => f.source === 'basic' && f.name.startsWith('Яйце')))
+})
 // ─── Zakaz.ua ────────────────────────────────────────────────────────────────
 
 const zakazProduct = (over = {}) => ({
@@ -225,6 +236,7 @@ beforeEach(() => {
       const results = u.includes('/stores/48201031/') ? net.novusProducts : net.zakazProducts
       return net.zakazDown ? json({ error: 'busy' }, 503) : json({ results })
     }
+    if (u.startsWith('https://varus.ua/')) return json({ hits: { hits: [] } })
     if (u.startsWith('https://sf-ecom-api.silpo.ua/')) {
       const slug = /\/products\/([^/?]+)$/.exec(u)?.[1]
       if (slug) {
@@ -261,10 +273,11 @@ test('search: Сільпо — основне джерело, пересорто
 
   const first = await call(search, { query: { q: '  Курячі   яйця ' } })
   assert.equal(first.statusCode, 200)
-  const names = first.body.results.map((r) => r.name)
+  const fromShops = first.body.results.filter((r) => r.source !== 'basic')
+  const names = fromShops.map((r) => r.name)
   // яйця перші, «Хліб» відкинуто, яйце без калорій відкинуто
   assert.deepEqual(names, ['Яйця курячі С0', 'Яйця курячі С1', 'Яйця курячі С2', 'Яйця курячі С3', 'Куряче філе'])
-  assert.ok(first.body.results.every((r) => r.source === 'silpo'))
+  assert.ok(fromShops.every((r) => r.source === 'silpo'))
   assert.equal(net.calls.silpoDetail, 6)
   assert.match(first.headers['CDN-Cache-Control'], /max-age=86400/)
 
@@ -297,7 +310,7 @@ test('search: Сільпо й Zakaz.ua недоступні — Open Food Facts'
   net.zakazDown = true
   const res = await call(search, { query: { q: 'гречка' } })
   assert.equal(res.statusCode, 200)
-  assert.deepEqual(res.body.results.map((r) => r.id), ['off-4813494063866'])
+  assert.deepEqual(res.body.results.filter((r) => r.source !== 'basic').map((r) => r.id), ['off-4813494063866'])
 })
 
 test('search: мало в Сільпо — доповнюємо по черзі, без дублікатів за назвою', async () => {

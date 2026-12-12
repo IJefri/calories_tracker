@@ -37,11 +37,11 @@
 /**
  * Звідки страва: `own` — створена вручну; з публічних каталогів: `silpo` — Сільпо,
  * `novus` — Novus, `zakaz` — Auchan (через Zakaz.ua), `off` — Open Food Facts.
- * @typedef {'own' | 'off' | 'silpo' | 'novus' | 'zakaz'} FoodSource
+ * @typedef {'own' | 'off' | 'silpo' | 'novus' | 'zakaz' | 'varus' | 'basic'} FoodSource
  */
 
 /** Страви з публічних каталогів (мають `offCode`). @type {readonly FoodSource[]} */
-export const CATALOG_SOURCES = ['off', 'silpo', 'novus', 'zakaz']
+export const CATALOG_SOURCES = ['off', 'silpo', 'novus', 'zakaz', 'varus', 'basic']
 
 /**
  * Страва/продукт у «Моїх стравах» (ct:foods у Redis). Фото не зберігаємо.
@@ -185,7 +185,7 @@ export const CATALOG_IMAGE_RE =
 
 /** Посилання на сторінку товару в магазині (`shopUrl`): Сільпо й Novus. */
 export const SHOP_URL_RE =
-  /^https:\/\/(?:silpo\.ua\/product\/[a-z0-9-]{1,200}|novus\.zakaz\.ua\/uk\/products\/[\w.%-]{1,200}\/)$/
+  /^https:\/\/(?:silpo\.ua\/product\/[a-z0-9-]{1,200}|novus\.zakaz\.ua\/uk\/products\/[\w.%-]{1,200}\/|varus\.ua\/[a-z0-9-]{1,250})$/
 
 /**
  * Штрихкод в одному вигляді, щоб однакові коди збігались незалежно від джерела.
