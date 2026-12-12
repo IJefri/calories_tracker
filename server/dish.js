@@ -8,11 +8,12 @@ import { suspicious, words } from '../shared/match.js'
 import { LIMITS } from '../shared/model.js'
 import { round1 } from '../shared/nutrition.js'
 import { obj, str } from '../shared/validate.js'
+import { fatSecretConfigured, findFatSecret } from './fatsecret.js'
 import { geminiJson } from './gemini.js'
 import { SEARCH_MODELS, groqConfigured, groqSearch } from './groq.js'
 
 /** @typedef {import('../shared/model.js').FoodItem} FoodItem */
-/** @typedef {{ item: FoodItem | null, via: 'web' | 'memory', sourceUrl: string | null }} Dish */
+/** @typedef {{ item: FoodItem | null, via: 'fatsecret' | 'web' | 'memory', sourceUrl: string | null }} Dish */
 
 const SCHEMA = {
   type: 'object',
@@ -44,9 +45,10 @@ ${JSON.stringify(SCHEMA)}`
 const MEMORY_SYSTEM = `${RULES}
 Інтернету в тебе немає: відповідай з того, що знаєш про меню цього закладу; source_url — порожньо.`
 
-/** Скільки чекаємо пошук в інтернеті й відповідь з пам'яті — разом у межах ліміту функції (60 с). */
-const WEB_MS = 30_000
-const MEMORY_MS = 24_000
+/** Скільки чекаємо FatSecret, пошук в інтернеті й відповідь з пам'яті — разом у межах ліміту функції (60 с). */
+const FATSECRET_MS = 8_000
+const WEB_MS = 26_000
+const MEMORY_MS = 22_000
 
 /** Борошняна страва без вуглеводів — це пропущені цифри, а не продукт. */
 const DOUGH = /булоч|пончик|донат|круасан|печив|торт|тістеч|кекс|маф[іи]н|вафл|млинц|пиріг|піц|бургер/i
@@ -117,6 +119,16 @@ export function toDish(raw) {
  * @returns {Promise<Dish>}
  */
 export async function lookupDish(query) {
+  // спершу FatSecret: цифри з бази, а не з довільної сторінки
+  if (fatSecretConfigured()) {
+    try {
+      const raw = await findFatSecret(query, AbortSignal.timeout(FATSECRET_MS))
+      const dish = raw && toDish(raw)
+      if (dish) return { item: dish.item, sourceUrl: dish.sourceUrl, via: 'fatsecret' }
+    } catch (err) {
+      console.error('fatsecret lookup failed', err instanceof Error ? err.message : err)
+    }
+  }
   let searched = false
   if (groqConfigured()) {
     const signal = AbortSignal.timeout(WEB_MS) // один строк на обидві моделі

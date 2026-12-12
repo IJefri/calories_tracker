@@ -8,6 +8,7 @@ import { addEntries } from '@/data/store'
 import { kcal, parseNum } from '@/lib/format'
 import { haptic } from '@/lib/haptics'
 import { useUiStore } from '@/store/ui'
+import { FatSecretCredit } from './FatSecretCredit'
 import type { Row } from './review'
 
 const validGrams = (v: string) => {
@@ -167,6 +168,7 @@ export function ReviewList({
           )
         })}
       </ul>
+      {rows.some((r) => r.options.some((o) => o.source === 'FatSecret')) && <FatSecretCredit />}
       <SheetFooter>
         <Button variant="ghost" onClick={onAgain} className="px-3 text-sm whitespace-nowrap">
           <RotateCcw className="size-4" /> {againLabel}

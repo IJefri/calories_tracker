@@ -3,6 +3,7 @@ import { LIMITS, type FoodItem, type FoodSource, type Nutrients } from '@shared/
 import { api, type Dish, type VoiceItem } from '@/data/api'
 /** Коротко, звідки цифри, знайдені ШІ. */
 export function dishSource({ via, sourceUrl }: Dish): string {
+  if (via === 'fatsecret') return 'FatSecret'
   if (via !== 'web') return 'оцінка ШІ, без джерела'
   const host = sourceUrl ? new URL(sourceUrl).hostname.replace(/^(?:www|mobile|m)\./, '') : ''
   return host ? `з інтернету · ${host}` : 'з інтернету'

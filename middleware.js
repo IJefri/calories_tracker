@@ -21,11 +21,11 @@ function page(error = '') {
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Calories Tracker</title>
 <style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0c1210;color:#fff;font-family:system-ui}
 form{display:flex;flex-direction:column;gap:12px;width:min(320px,85vw)}input,button{font-size:17px;padding:14px;border-radius:12px;border:0}
-button{background:#22c55e;color:#052e16;font-weight:700}p{color:#f87171;margin:0}</style>
+button{background:#22c55e;color:#052e16;font-weight:700}p{color:#f87171;margin:0}small,small a{color:#94a3b8}</style>
 <form method="post" action="/api/login"><h2>Calories Tracker</h2>
 <input name="username" autocomplete="username" value="calories" hidden>
 <input type="password" name="password" autocomplete="current-password" placeholder="Пароль" required>
-<button>Увійти</button>${error ? `<p>${error}</p>` : ''}</form></html>`
+<button>Увійти</button>${error ? `<p>${error}</p>` : ''}${process.env.FATSECRET_CONSUMER_KEY ? '<small><a href="https://platform.fatsecret.com">Powered by fatsecret Platform API</a></small>' : ''}</form></html>`
   return new Response(html, { status: error ? 401 : 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } })
 }
 

@@ -71,7 +71,7 @@ async function findDish({ name, place }: VoiceItem, signal: AbortSignal): Promis
   const dish = await api.findDish(query, signal).catch(() => null)
   if (!dish) return 'пошук в інтернеті не відповів'
   if (!dish.item) return 'в інтернеті не знайдено'
-  const link = (dish.via === 'web' && dish.sourceUrl) || undefined
+  const link = (dish.via !== 'memory' && dish.sourceUrl) || undefined
   return { option: { ...toOption(dish.item), source: dishSource(dish), link }, portion: dish.item.servingGrams }
 }
 

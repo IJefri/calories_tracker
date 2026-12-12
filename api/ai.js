@@ -14,6 +14,7 @@
  * за датою сервера): це захищає кредит в AI Studio.
  */
 import { lookupDish } from '../server/dish.js'
+import { fatSecretConfigured } from '../server/fatsecret.js'
 import { geminiConfigured, geminiJson } from '../server/gemini.js'
 import { GROQ_TEXT_MODEL, GROQ_VISION_MODEL, groqConfigured, groqJson, groqTranscribe } from '../server/groq.js'
 import { HttpError, handler, readJson, send } from '../server/http.js'
@@ -324,7 +325,8 @@ export default handler(['GET', 'POST'], async (req, res) => {
   if (body.action === 'dish') {
     const dishQuery = normalizeQuery(str(body.query, LIMITS.searchQuery.max))
     if (dishQuery.length < LIMITS.searchQuery.min) throw new HttpError(400, 'query_too_short')
-    const key = KEYS.dish(dishQuery)
+    // з підключенням FatSecret старі відповіді з інтернету не повинні його заступати
+    const key = KEYS.dish(fatSecretConfigured() ? `fs:${dishQuery}` : dishQuery)
     const cached = parseStored(await r.get(key))
     if (cached) return send(res, 200, obj(cached))
     const left = await takeCall(r)

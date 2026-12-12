@@ -27,8 +27,8 @@ export interface VoiceReading {
 /** Страва закладу, знайдена ШІ (api/ai.js, action 'dish'). */
 export interface Dish {
   item: FoodItem | null
-  /** 'web' — цифри з інтернету, 'memory' — оцінка з пам'яті ШІ */
-  via: 'web' | 'memory'
+  /** 'fatsecret' — з бази FatSecret, 'web' — з інтернету, 'memory' — оцінка з пам'яті ШІ */
+  via: 'fatsecret' | 'web' | 'memory'
   sourceUrl: string | null
 }
 

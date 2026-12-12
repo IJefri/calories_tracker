@@ -10,6 +10,7 @@ import { addDays } from '@/lib/date'
 import { cn } from '@/lib/cn'
 import { labelError } from '@/lib/labelPhoto'
 import { useUiStore } from '@/store/ui'
+import { FatSecretCredit } from './FatSecretCredit'
 import { FoodRow } from './FoodRow'
 import { LabelPhotoButton } from './LabelPhoto'
 import { dishSource } from './review'
@@ -274,7 +275,7 @@ function AiLookup({ query, onPick }: { query: string; onPick: (item: FoodItem) =
         </ul>
         <p className="px-2 pb-2 text-xs text-muted">
           Звідки: {dishSource(state.dish)}
-          {state.dish.via === 'web' && state.dish.sourceUrl && (
+          {state.dish.via !== 'memory' && state.dish.sourceUrl && (
             <>
               {' · '}
               <a href={state.dish.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-bold text-primary underline">
@@ -283,6 +284,7 @@ function AiLookup({ query, onPick }: { query: string; onPick: (item: FoodItem) =
             </>
           )}
         </p>
+        {state.dish.via === 'fatsecret' && <FatSecretCredit />}
       </>
     )
   }
