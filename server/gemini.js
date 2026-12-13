@@ -19,7 +19,7 @@ export const DEFAULT_MODEL = 'gemini-3.5-flash-lite'
  */
 const FALLBACK_MODELS = ['gemini-3.1-flash-lite', 'gemma-4-26b-a4b-it']
 /** Gemma не приймає thinking_level. */
-const thinks = (model) => !model.startsWith('gemma-')
+const thinks = (/** @type {string} */ model) => !model.startsWith('gemma-')
 const TIMEOUT_MS = 52_000
 /** Скільки чекаємо першу модель, перш ніж спробувати запасну. */
 const FIRST_TRY_MS = 30_000
