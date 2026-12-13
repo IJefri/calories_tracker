@@ -9,6 +9,7 @@ import {
   BodySheet,
   CalcSheet,
   CalendarSheet,
+  CookingSheet,
   EditEntryForm,
   FoodsSheet,
   InsightsSheet,
@@ -19,9 +20,9 @@ import {
 } from './lazySheets'
 
 /** Шторки, з якими стоять біля кухонної ваги: поки вони відкриті, екран не гасне. */
-const KEEP_AWAKE: ReadonlySet<ModalState['type']> = new Set(['add', 'edit', 'calc'])
+const KEEP_AWAKE: ReadonlySet<ModalState['type']> = new Set(['add', 'edit', 'calc', 'cooking'])
 
-const TALL: ReadonlySet<ModalState['type']> = new Set(['add', 'body', 'achievements', 'shop', 'stats', 'calc', 'foods', 'insights'])
+const TALL: ReadonlySet<ModalState['type']> = new Set(['add', 'body', 'achievements', 'shop', 'stats', 'calc', 'foods', 'insights', 'cooking'])
 
 function titleOf(m: ModalState): string {
   switch (m.type) {
@@ -49,6 +50,8 @@ function titleOf(m: ModalState): string {
       return 'Серія'
     case 'insights':
       return 'Як іде схуднення'
+    case 'cooking':
+      return 'Мої варки'
   }
 }
 
@@ -86,6 +89,7 @@ export function ModalHost() {
       {shown?.type === 'foods' && <FoodsSheet key={shown.foodId ?? 'list'} foodId={shown.foodId} />}
       {shown?.type === 'streak' && <StreakSheet />}
       {shown?.type === 'insights' && <InsightsSheet />}
+      {shown?.type === 'cooking' && <CookingSheet />}
       </Suspense>
     </Modal>
   )

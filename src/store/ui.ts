@@ -17,6 +17,8 @@ export type Modal =
   | { type: 'foods'; foodId?: string }
   | { type: 'streak' }
   | { type: 'insights' }
+  /** «Мої варки»: коефіцієнти круп */
+  | { type: 'cooking' }
 
 interface Toast {
   id: number

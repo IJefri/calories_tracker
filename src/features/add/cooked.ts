@@ -1,5 +1,6 @@
 import { coefKey, findCoef, isDryGarnish, looksCooked, parseBatches, parseSaved, validCoef, type SavedBatch, type SavedCoef } from '@shared/cooked.js'
 import type { Nutrients } from '@shared/model.js'
+import { useEffect, useState } from 'react'
 import { toDateKey } from '@/lib/date'
 
 export { coefKey, isDryGarnish, isGarnish, looksCooked } from '@shared/cooked.js'
@@ -49,6 +50,7 @@ export function saveCoef(name: string, coef: number, food?: CoefFood) {
   }
   try {
     localStorage.setItem(KEY, JSON.stringify({ ...prev, [key]: entry }))
+    changed()
   } catch {
     // сховище недоступне — коефіцієнт просто не запам'ятається
   }
@@ -56,7 +58,7 @@ export function saveCoef(name: string, coef: number, food?: CoefFood) {
 
 const BATCH_KEY = 'coef-batch:v1'
 
-function allBatches(): Record<string, SavedBatch> {
+export function allBatches(): Record<string, SavedBatch> {
   try {
     return parseBatches(JSON.parse(localStorage.getItem(BATCH_KEY) ?? '{}'))
   } catch {
@@ -76,6 +78,7 @@ export function saveBatch(name: string, dry: number | null, cooked: number | nul
   else all[key] = { name: name.trim(), date: toDateKey(), dry, cooked }
   try {
     localStorage.setItem(BATCH_KEY, JSON.stringify(all))
+    changed()
   } catch {
     // сховище недоступне — варка не запам'ятається
   }
@@ -85,4 +88,62 @@ export function saveBatch(name: string, dry: number | null, cooked: number | nul
 export function coefDate(c: { date: string }): string {
   const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(c.date)
   return m ? `${m[2]}.${m[1]}` : ''
+}
+
+/** Прибрати крупу з «Моїх варок»: і коефіцієнт, і недозаповнену варку. */
+export function removeCooking(name: string) {
+  const key = coefKey(name)
+  try {
+    const coefs = allCoefs()
+    const batches = allBatches()
+    delete coefs[key]
+    delete batches[key]
+    localStorage.setItem(KEY, JSON.stringify(coefs))
+    localStorage.setItem(BATCH_KEY, JSON.stringify(batches))
+    changed()
+  } catch {
+    // сховище недоступне
+  }
+}
+
+const EVENT = 'cooking-change'
+const changed = () => window.dispatchEvent(new Event(EVENT))
+
+/** Одна крупа в «Моїх варках»: коефіцієнт і (можливо) недозаповнена варка. */
+export interface CookingItem {
+  key: string
+  name: string
+  coef: SavedCoef | null
+  batch: SavedBatch | null
+  /** найсвіжіша дата — для порядку */
+  date: string
+}
+
+export function cookingList(): CookingItem[] {
+  const coefs = allCoefs()
+  const batches = allBatches()
+  const keys = [...new Set([...Object.keys(coefs), ...Object.keys(batches)])]
+  return keys
+    .map((key) => {
+      const coef = coefs[key] ?? null
+      const batch = batches[key] ?? null
+      const date = [coef?.date ?? '', batch?.date ?? ''].sort().at(-1) ?? ''
+      return { key, name: batch?.name ?? coef?.name ?? key, coef, batch, date }
+    })
+    .sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name))
+}
+
+/** Список, що оновлюється після кожного збереження (і з інших вкладок). */
+export function useCookingList(): CookingItem[] {
+  const [list, setList] = useState(cookingList)
+  useEffect(() => {
+    const update = () => setList(cookingList())
+    window.addEventListener(EVENT, update)
+    window.addEventListener('storage', update)
+    return () => {
+      window.removeEventListener(EVENT, update)
+      window.removeEventListener('storage', update)
+    }
+  }, [])
+  return list
 }
