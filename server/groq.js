@@ -2,6 +2,7 @@
  * Groq — запасний шлях, коли всі моделі Gemini вичерпали ліміт або не відповідають.
  * Увімкнено, лише якщо є GROQ_API_KEY (console.groq.com → API Keys).
  * Голос: Whisper перетворює запис на текст, далі текст розбирає мовна модель. Фото — Qwen (бачить картинки).
+ * Голос через Whisper + Qwen у бенчмарку точніший за gpt-oss-120b (93% проти 90%), тож Qwen іде першим.
  */
 import { HttpError } from './http.js'
 
@@ -119,8 +120,8 @@ export async function groqJson({ system, content, schema, model, reasoning, maxT
 
 /** Моделі для запасного розбору тексту: денний ліміт у кожної свій, а пошук в інтернеті з'їдає gpt-oss. */
 const TEXT_CHAIN = /** @type {const} */ ([
-  { model: GROQ_TEXT_MODEL, reasoning: 'low' },
   { model: GROQ_VISION_MODEL, reasoning: 'none' },
+  { model: GROQ_TEXT_MODEL, reasoning: 'low' },
   { model: 'openai/gpt-oss-20b', reasoning: 'low' },
 ])
 

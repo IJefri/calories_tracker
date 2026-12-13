@@ -88,6 +88,7 @@ test('ai: фото етикетки → КБЖВ на 100 г і вага упа�
     packageGrams: 350,
     confidence: 'high',
     note: '',
+    query: '',
   })
   assert.equal(res.body.left, 1)
 

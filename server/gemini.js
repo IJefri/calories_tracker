@@ -7,14 +7,19 @@ import { HttpError } from './http.js'
 
 const API_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions'
 const API_REVISION = '2026-05-20'
-/** Стабільна Flash-модель (aistudio.google.com/docs/models); замінити — змінною GEMINI_MODEL. */
-export const DEFAULT_MODEL = 'gemini-3.8-flash'
+/**
+ * Основна модель; замінити — змінною GEMINI_MODEL. Бенчмарк 13.12.2026 (гілка bench/ai-models):
+ * на безкоштовному тарифі gemini-4-hydrogen і 3.x-flash дають лише 20 запитів на день,
+ * а Flash-Lite з ширшим лімітом читали етикетки й страви не гірше.
+ */
+export const DEFAULT_MODEL = 'gemini-3.5-flash-lite'
 /**
  * Запасні моделі по черзі: коли попередня вичерпала ліміт, перевантажена чи мовчить.
- * У безкоштовному тарифі ліміт на кожну модель свій (aistudio.google.com/rate-limit),
- * тож ланцюжок дає більше запитів на день; легка Flash-Lite — остання, з найбільшим лімітом.
+ * Gemma повільніша (до 15 с), зате безкоштовна з великим лімітом і на фото не помилялась.
  */
-const FALLBACK_MODELS = ['gemini-3.6-flash', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite']
+const FALLBACK_MODELS = ['gemini-3.1-flash-lite', 'gemma-4-26b-a4b-it']
+/** Gemma не приймає thinking_level. */
+const thinks = (model) => !model.startsWith('gemma-')
 const TIMEOUT_MS = 52_000
 /** Скільки чекаємо першу модель, перш ніж спробувати запасну. */
 const FIRST_TRY_MS = 30_000
@@ -52,12 +57,12 @@ export function interactionText(data) {
  * інше — 502 ai_unavailable / ai_bad_response.
  * @param {{
  *   system: string, input: GeminiPart[], schema: Record<string, unknown>,
- *   maxOutputTokens?: number, fetchImpl?: typeof fetch, model?: string, timeoutMs?: number,
- * }} opts model — з якої моделі почати (типово geminiModel())
+ *   maxOutputTokens?: number, fetchImpl?: typeof fetch, model?: string, models?: string[], timeoutMs?: number,
+ * }} opts model — з якої моделі почати (типово geminiModel()); models — свій ланцюжок замість типового
  * @returns {Promise<unknown>}
  */
 export async function geminiJson({
-  system, input, schema, maxOutputTokens = 4096, fetchImpl = fetch, model: first, timeoutMs = TIMEOUT_MS,
+  system, input, schema, maxOutputTokens = 4096, fetchImpl = fetch, model: first, models: chain, timeoutMs = TIMEOUT_MS,
 }) {
   const key = process.env.GEMINI_API_KEY
   if (!key) throw new HttpError(503, 'ai_not_configured')
@@ -67,7 +72,7 @@ export async function geminiJson({
   const deadline = Date.now() + timeoutMs
   // коли строк коротший (є ще запасний Groq), і першу модель чекаємо менше — щоб лишився час на другу
   const firstTryMs = Math.min(FIRST_TRY_MS, Math.round(timeoutMs * 0.6))
-  const models = [...new Set([first ?? geminiModel(), geminiModel(), ...FALLBACK_MODELS])]
+  const models = chain ?? [...new Set([first ?? geminiModel(), geminiModel(), ...FALLBACK_MODELS])]
   let limited = false // хоч одна модель відмовила через ліміт
   const failed = () => new HttpError(limited ? 429 : 502, limited ? 'ai_rate_limited' : 'ai_unavailable')
   for (const [i, model] of models.entries()) {
@@ -82,7 +87,7 @@ export async function geminiJson({
           model,
           input,
           system_instruction: system,
-          generation_config: { max_output_tokens: maxOutputTokens, thinking_level: 'low' },
+          generation_config: { max_output_tokens: maxOutputTokens, ...(thinks(model) ? { thinking_level: 'low' } : {}) },
           response_format: { type: 'text', mime_type: 'application/json', schema },
           store: false,
         }),

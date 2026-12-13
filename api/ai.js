@@ -137,7 +137,8 @@ function imageOf(body) {
 }
 
 const MAX_VOICE_ITEMS = 12
-const VOICE_MODEL = 'gemini-4-hydrogen'
+/** Голос: обидві Flash-Lite розбирали записи на 98–100% за 1–2 с; Gemma звуку не приймає. */
+const VOICE_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite']
 const AUDIO_TYPES = ['audio/wav']
 
 const VOICE_SCHEMA = {
@@ -350,8 +351,7 @@ export default handler(['GET', 'POST'], async (req, res) => {
         ],
         schema: VOICE_SCHEMA,
         maxOutputTokens: 4096,
-        // для звуку беремо новішу модель: 3.x на записах не вкладалися в строк
-        model: VOICE_MODEL,
+        models: VOICE_MODELS,
       },
       async (signal) => {
         const heard = await groqTranscribe({ data: audio.data, signal })
