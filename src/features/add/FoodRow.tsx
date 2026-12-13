@@ -75,7 +75,7 @@ export function FoodRow({ item, saved = false, onPick }: FoodRowProps) {
           )}
           <span className="truncate text-xs text-muted">
             <b className="text-fg">{kcal(p.kcal)}</b> ккал · Б {grams(p.protein)} · Ж {grams(p.fat)} · В{' '}
-            {grams(p.carbs)} <span className="opacity-70">/ 100 г</span>
+            {grams(p.carbs)} <span>/ 100 г</span>
           </span>
         </span>
         {saved && <BookmarkCheck aria-label="У моїх стравах" className="size-4 shrink-0 text-primary" />}

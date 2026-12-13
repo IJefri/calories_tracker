@@ -18,14 +18,14 @@ export function Field({ label, value, onChange, suffix, hint, className, id, ...
     <div className={cn('flex flex-col gap-1.5', className)}>
       <label htmlFor={inputId} className="text-xs font-medium text-muted">
         {label}
-        {hint && <span className="ml-1 opacity-70">· {hint}</span>}
+        {hint && <span className="ml-1">· {hint}</span>}
       </label>
       <div className="flex h-12 items-center rounded-xl border border-line bg-elevated px-3 transition focus-within:border-primary">
         <input
           id={inputId}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="w-full min-w-0 bg-transparent text-base text-fg outline-none placeholder:text-muted/50"
+          className="w-full min-w-0 bg-transparent text-base text-fg outline-none placeholder:text-muted"
           {...rest}
         />
         {suffix && <span className="ml-2 shrink-0 text-sm text-muted">{suffix}</span>}

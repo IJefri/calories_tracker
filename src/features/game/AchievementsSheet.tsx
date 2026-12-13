@@ -134,7 +134,7 @@ function FilterChip({ active, onClick, badge, children }: { active: boolean; onC
     >
       {children}
       {badge > 0 && (
-        <span className="flex size-4 items-center justify-center rounded-full bg-danger text-[10px] text-white">{badge}</span>
+        <span className="flex size-4 items-center justify-center rounded-full bg-danger text-[10px] font-bold text-main">{badge}</span>
       )}
     </button>
   )

@@ -79,7 +79,7 @@ export function FoodsSheet({ foodId }: { foodId?: string | undefined }) {
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder={`Пошук серед ${foods.length} страв`}
-                    className="w-full min-w-0 bg-transparent text-base outline-none placeholder:text-muted/60 [&::-webkit-search-cancel-button]:hidden"
+                    className="w-full min-w-0 bg-transparent text-base outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
                   />
                   {query && (
                     <button type="button" aria-label="Очистити" onClick={() => setQuery('')} className="-mr-1 p-1 text-muted">

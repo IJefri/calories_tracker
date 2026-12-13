@@ -107,7 +107,7 @@ export function WeightChart({ points, target, height = 200 }: WeightChartProps) 
         <svg
           width={width}
           height={height}
-          className="block touch-pan-y outline-none"
+          className="block touch-pan-y rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary"
           role="img"
           aria-label={`Графік ваги: від ${kg(values[0] ?? 0)} до ${kg(values[last] ?? 0)} кг`}
           tabIndex={0}

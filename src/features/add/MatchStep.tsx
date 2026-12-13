@@ -153,7 +153,7 @@ export function MatchStep({ label, meal, onDone, onSearch }: MatchStepProps) {
       {others.length > 0 && (
         <section className="flex flex-col">
           <h3 className="px-2 pt-1 pb-1 text-xs font-bold tracking-wider text-muted uppercase">
-            Не той? Інші варіанти <span className="font-normal opacity-70">{others.length}</span>
+            Не той? Інші варіанти <span className="font-normal">{others.length}</span>
           </h3>
           <ul>
             {others.map((f) => (

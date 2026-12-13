@@ -77,8 +77,9 @@ export function SearchStep({ query, onQuery, onPick, onManual, onScan, onPhoto, 
             autoComplete="off"
             value={query}
             onChange={(e) => onQuery(e.target.value)}
-            placeholder="Пошук страви або продукту"
-            className="w-full min-w-0 bg-transparent text-[19px] outline-none placeholder:text-muted/60 [&::-webkit-search-cancel-button]:hidden"
+            aria-label="Пошук страви або продукту"
+            placeholder="Страва чи продукт…"
+            className="w-full min-w-0 bg-transparent text-[19px] outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
           />
           {query && (
             <button type="button" aria-label="Очистити" onClick={() => onQuery('')} className="p-1 text-muted">
@@ -314,7 +315,7 @@ function Section({
     <section className="flex flex-col pb-2">
       <h3 className="flex items-baseline gap-2 px-2 pt-1 pb-1 text-xs font-bold tracking-wider text-muted uppercase">
         {title}
-        {count !== undefined && <span className="font-normal opacity-70">{count}</span>}
+        {count !== undefined && <span className="font-normal">{count}</span>}
         {action && <span className="ml-auto">{action}</span>}
       </h3>
       {children}

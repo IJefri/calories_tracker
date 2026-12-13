@@ -120,7 +120,7 @@ export function Hud() {
               initial={{ scale: 0 }}
               animate={{ scale: [0, 1.3, 1] }}
               exit={{ scale: 0 }}
-              className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-danger text-[10px] font-bold text-white"
+              className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-danger text-[10px] font-bold text-main"
             >
               {claimable}
             </motion.span>

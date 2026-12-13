@@ -134,7 +134,7 @@ export function CalcSheet() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Пошук у моїх стравах"
-                className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted/60"
+                className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted"
               />
             </label>
             <ul className="flex flex-col">

@@ -17,12 +17,16 @@ export function Toast() {
 
   return (
     // вище за модалку ачівки (z-85), щоб помилку забирання нагороди було видно
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-[90] flex justify-center px-4">
+    // Живий регіон стоїть у DOM завжди: VoiceOver на iOS не озвучує role=status, який з'явився разом із текстом
+    <div
+      aria-live="polite"
+      aria-atomic="true"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-[90] flex justify-center px-4"
+    >
       <AnimatePresence>
         {toast && (
           <motion.div
             key={toast.id}
-            role={toast.tone === 'error' ? 'alert' : 'status'}
             className={cn(
               'pointer-events-auto flex max-w-[448px] items-center gap-3 rounded-2xl border bg-card py-2 pr-2 pl-4 text-sm shadow-2xl',
               toast.tone === 'error' ? 'border-danger/40' : 'border-line',

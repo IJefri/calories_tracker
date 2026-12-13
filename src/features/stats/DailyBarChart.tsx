@@ -107,7 +107,7 @@ export function DailyBarChart({ bars, reference, signed = false, format, detail,
         <svg
           width={width}
           height={height}
-          className="block touch-pan-y outline-none"
+          className="block touch-pan-y rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary"
           role="img"
           aria-label={ariaLabel}
           tabIndex={0}
