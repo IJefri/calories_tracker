@@ -1,0 +1,13 @@
+[
+ {"id":"gemini-3.8-flash (прод)","kind":"gemini","model":"gemini-3.8-flash"},
+ {"id":"gemini-4-hydrogen","kind":"gemini","model":"gemini-4-hydrogen"},
+ {"id":"gemini-3.7-flash","kind":"gemini","model":"gemini-3.7-flash"},
+ {"id":"gemini-3.6-flash","kind":"gemini","model":"gemini-3.6-flash"},
+ {"id":"gemini-3.5-flash","kind":"gemini","model":"gemini-3.5-flash"},
+ {"id":"gemini-3.5-flash-lite","kind":"gemini","model":"gemini-3.5-flash-lite"},
+ {"id":"gemini-3.1-flash-lite","kind":"gemini","model":"gemini-3.1-flash-lite"},
+ {"id":"gemini-3-flash-preview","kind":"gemini","model":"gemini-3-flash-preview"},
+ {"id":"gemma-4-31b-it","kind":"gemini","model":"gemma-4-31b-it","thinking":null},
+ {"id":"gemma-4-26b-a4b-it","kind":"gemini","model":"gemma-4-26b-a4b-it","thinking":null},
+ {"id":"groq qwen3.8-27b (прод-запас)","kind":"groq","model":"qwen/qwen3.8-27b","reasoning":"none"}
+]

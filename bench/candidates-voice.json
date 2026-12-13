@@ -1,0 +1,16 @@
+[
+ {"id":"gemini-4-hydrogen (прод)","kind":"gemini","model":"gemini-4-hydrogen"},
+ {"id":"gemini-3.8-flash","kind":"gemini","model":"gemini-3.8-flash"},
+ {"id":"gemini-3.7-flash","kind":"gemini","model":"gemini-3.7-flash"},
+ {"id":"gemini-3.6-flash","kind":"gemini","model":"gemini-3.6-flash"},
+ {"id":"gemini-3.5-flash","kind":"gemini","model":"gemini-3.5-flash"},
+ {"id":"gemini-3.5-flash-lite","kind":"gemini","model":"gemini-3.5-flash-lite"},
+ {"id":"gemini-3.1-flash-lite","kind":"gemini","model":"gemini-3.1-flash-lite"},
+ {"id":"gemini-3-flash-preview","kind":"gemini","model":"gemini-3-flash-preview"},
+ {"id":"gemini-2.5-flash","kind":"gemini","model":"gemini-2.5-flash"},
+ {"id":"gemini-2.5-flash-lite","kind":"gemini","model":"gemini-2.5-flash-lite"},
+ {"id":"groq whisper-v3 + gpt-oss-120b (прод-запас)","kind":"groq","stt":"whisper-large-v3","llm":"openai/gpt-oss-120b","reasoning":"low"},
+ {"id":"groq whisper-turbo + gpt-oss-120b","kind":"groq","stt":"whisper-large-v3-turbo","llm":"openai/gpt-oss-120b","reasoning":"low"},
+ {"id":"groq whisper-v3 + gpt-oss-20b","kind":"groq","stt":"whisper-large-v3","llm":"openai/gpt-oss-20b","reasoning":"low"},
+ {"id":"groq whisper-v3 + qwen3.8-27b","kind":"groq","stt":"whisper-large-v3","llm":"qwen/qwen3.8-27b","reasoning":"none"}
+]

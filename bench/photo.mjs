@@ -23,7 +23,7 @@ async function run(c, cs) {
   const ask = label ? 'Прочитай харчову цінність з етикетки або впізнай товар на фото.' : 'Випиши всі харчові продукти із зображень.'
   if (c.kind === 'gemini') {
     return gemini({
-      model: c.model, system, schema, thinking: c.thinking ?? 'low', maxOutputTokens: label ? 4096 : 8192,
+      model: c.model, system, schema, thinking: c.thinking === null ? null : (c.thinking ?? 'low'), maxOutputTokens: label ? 4096 : 8192,
       input: [{ type: 'text', text: ask }, ...imgs.map((i) => ({ type: 'image', data: i.data, mime_type: i.mime }))],
     })
   }
@@ -42,12 +42,12 @@ for (let rep = 0; rep < repeats; rep++) {
       for (let attempt = 0; attempt < 3; attempt++) {
         try { r = await run(c, cs); err = null; break } catch (e) {
           err = e
-          if (!/ 429| 503| 500|abort|timeout/i.test(String(e.message ?? e))) break
+          if (!/ 429| 503| 500|abort|timeout/i.test(String(e.message ?? e)) || /PerDay|per day/i.test(String(e.message))) break
           await sleep(15000 * (attempt + 1))
         }
       }
       const row = { cand: c.id, case: cs.id, rep }
-      if (err) Object.assign(row, { error: String(err.message ?? err).slice(0, 200), ms: err.ms ?? null })
+      if (err) Object.assign(row, { error: String(err.message ?? err).replace(/\s+/g, " ").slice(0, 400), ms: err.ms ?? null })
       else {
         const out = cs.action === 'label' ? P.sanitizeLabel(r.json) : P.sanitizeShot(r.json)
         const [got, total, fails] = cs.check(out)

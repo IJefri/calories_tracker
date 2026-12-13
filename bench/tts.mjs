@@ -3,7 +3,7 @@
 import { HERE, join, mkdirSync, existsSync, writeFileSync, sleep } from './lib.mjs'
 import { CASES } from './voice-cases.mjs'
 
-const model = process.argv[2]
+const models = process.argv.slice(2); let mi = 0
 const dir = join(HERE, 'audio')
 mkdirSync(dir, { recursive: true })
 const VOICES = ['Puck', 'Kore', 'Charon', 'Aoede']
@@ -26,12 +26,12 @@ function wav16k(pcm24) {
 for (const [i, c] of CASES.entries()) {
   const file = join(dir, `${c.id}.wav`)
   if (existsSync(file)) continue
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${models[mi]}:generateContent`, {
       method: 'POST',
       headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: `Скажи українською, звичайним розмовним темпом, ніби диктуєш у телефон: ${c.say}` }] }],
+        contents: [{ parts: [{ text: c.say }] }],
         generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES[i % VOICES.length] } } } },
       }),
     })
@@ -39,6 +39,7 @@ for (const [i, c] of CASES.entries()) {
     const data = body.candidates?.[0]?.content?.parts?.find((p) => p.inlineData)?.inlineData?.data
     if (data) { writeFileSync(file, wav16k(Buffer.from(data, 'base64'))); console.log('ok', c.id); break }
     console.log('retry', c.id, res.status, JSON.stringify(body).slice(0, 200))
-    await sleep(5000 * (attempt + 1))
+    if (res.status === 429 && mi < models.length - 1) { mi++; console.log("switch to", models[mi]); continue }
+    await sleep(5000)
   }
 }

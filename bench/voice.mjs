@@ -23,7 +23,7 @@ async function stt(model, id, wav) {
 async function run(c, cs, wav) {
   if (c.kind === 'gemini') {
     const r = await gemini({
-      model: c.model, system: P.VOICE_SYSTEM, schema: P.VOICE_SCHEMA, thinking: c.thinking ?? 'low',
+      model: c.model, system: P.VOICE_SYSTEM, schema: P.VOICE_SCHEMA, thinking: c.thinking === null ? null : (c.thinking ?? 'low'),
       input: [{ type: 'text', text: 'Запиши, що людина з’їла.' }, { type: 'audio', data: wav.toString('base64'), mime_type: 'audio/wav' }],
     })
     return { ...r, heard: r.json.heard }
@@ -45,12 +45,12 @@ for (let rep = 0; rep < repeats; rep++) {
       for (let attempt = 0; attempt < 3; attempt++) {
         try { r = await run(c, cs, wav); err = null; break } catch (e) {
           err = e
-          if (!/ 429| 503| 500|abort|timeout/i.test(String(e.message ?? e))) break
+          if (!/ 429| 503| 500|abort|timeout/i.test(String(e.message ?? e)) || /PerDay|per day/i.test(String(e.message))) break
           await sleep(15000 * (attempt + 1))
         }
       }
       const row = { cand: c.id, case: cs.id, rep }
-      if (err) Object.assign(row, { error: String(err.message ?? err).slice(0, 200), ms: err.ms ?? null })
+      if (err) Object.assign(row, { error: String(err.message ?? err).replace(/\s+/g, " ").slice(0, 400), ms: err.ms ?? null })
       else {
         const parsed = P.sanitizeVoice(r.json)
         const [got, total, fails] = score(cs, parsed)
