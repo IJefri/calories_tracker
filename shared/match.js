@@ -94,13 +94,56 @@ export function base(w) {
   return cut.length >= 3 ? cut : w
 }
 
+const CYRILLIC = /[а-яіїєґ]/
+const LATIN = /\p{Script=Latin}/u
+
+/** @type {Record<string, string>} */
+const CYR_SOUND = {
+  а: 'a', б: 'b', в: 'v', г: 'g', ґ: 'g', д: 'd', е: 'e', є: 'e', ж: 'zh', з: 'z', и: 'i', і: 'i', ї: 'i', й: '',
+  к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts',
+  ч: 'ch', ш: 'sh', щ: 'sh', ь: '', ю: 'u', я: 'a', ы: 'i', э: 'e', ъ: '',
+}
+
+/**
+ * Як слово звучить, латиницею й грубо: «мюллер», «Müller», «Mueller» → «muler»; «якобс», «Jacobs» → «akobs».
+ * Потрібно для марок, які кажуть кирилицею, а в магазині пишуть латиницею (і навпаки) — без списку марок.
+ * @param {string} w
+ */
+export function sound(w) {
+  const s = CYRILLIC.test(w)
+    ? [...w].map((ch) => CYR_SOUND[ch] ?? ch).join('')
+    : w
+        .normalize('NFD')
+        .replace(/ue(?=[^aeiou])/g, 'u')
+        .replace(/\p{M}/gu, '')
+        .replace(/tsch/g, 'ch')
+        .replace(/sch/g, 'sh')
+        .replace(/ph/g, 'f')
+        .replace(/th/g, 't')
+        .replace(/ck/g, 'k')
+        .replace(/qu/g, 'kv')
+        .replace(/x/g, 'ks')
+        .replace(/w/g, 'v')
+        .replace(/c(?=[eiy])/g, 's')
+        .replace(/c/g, 'k')
+        .replace(/j/g, '')
+        .replace(/y/g, 'i')
+  return s.replace(/[^a-z]/g, '').replace(/(.)\1+/g, '$1')
+}
+
 /**
  * 2 — те саме слово (інше закінчення), 1 — споріднене («гречка» / «гречана», «банан» / «банановий»),
  * 0 — різні. Короткі слова («сир», «рис») мають збігтися повністю, щоб не чіпляти «сирок» і «рисовий».
+ * Латиниця порівнюється ще й за звучанням: «мюллер» і «Müller» — це «Muller».
  * @param {string} asked @param {string} have
  */
 export function wordMatch(asked, have) {
   if (asked === have) return 2
+  if (LATIN.test(asked) || LATIN.test(have)) {
+    const a = sound(base(asked))
+    if (a.length >= 3 && a === sound(base(have))) return 2 // «müller» і «muller» теж
+    if (CYRILLIC.test(asked) !== CYRILLIC.test(have)) return 0
+  }
   const a = base(asked)
   const b = base(have)
   if (a === b) return 2
@@ -127,6 +170,20 @@ const SPECIAL = ['protein', 'протеїн', 'безлактоз', 'дитяч'
 /** Прикметник («шоколадний», «шоколадна», «вершкове»): сам по собі продукту не називає. */
 const DESCRIPTOR = /(?:ий|ній)$|(?:[бвгґджзклмнпрстфхцчшщь]н|ов|ев|єв|ськ|цьк|яч)(?:а|е|і|у|ої|ого)$/
 
+/**
+ * Окремі слова запиту, які варто шукати поодинці: пошук магазину на «мюллер шоколадний» тоне в
+ * шоколаді, а на «мюллер» знаходить саме марку. Без прикметників, службових слів і чисел; до двох.
+ * @param {string} query
+ * @returns {string[]}
+ */
+export function soloQueries(query) {
+  const terms = words(query).filter(
+    (w) => w.length >= 3 && !STOP.has(w) && !PREPARATION.test(w) && !/^\d/.test(w) && !DESCRIPTOR.test(w),
+  )
+  const unique = [...new Set(terms)]
+  return unique.length > 1 || (unique.length === 1 && unique[0] !== words(query).join(' ')) ? unique.slice(0, 2) : []
+}
+
 /** Калорії не сходяться з БЖВ — у картці товару помилка. @param {Per100} p */
 export function suspicious(p) {
   const fromMacros = p.protein * 4 + p.fat * 9 + p.carbs * 4
@@ -147,8 +204,8 @@ const percentOf = (s) => /(\d+(?:\.\d+)?)\s*%/.exec(lower(s))?.[1]
 export function prepare(query, candidates = []) {
   const all = words(query)
   const terms = all.filter((w) => !STOP.has(w) && !PREPARATION.test(w) && !/^\d/.test(w))
-  const known = new Set(candidates.flatMap((c) => (c.brand ? words(c.brand) : [])))
-  const brands = new Set(terms.filter((w) => known.has(w) || /^[a-z]/.test(w)))
+  const known = [...new Set(candidates.flatMap((c) => (c.brand ? words(c.brand) : [])))]
+  const brands = new Set(terms.filter((w) => /^[a-z]/.test(w) || known.some((k) => wordMatch(w, k) === 2)))
   return { all, terms: [...new Set(terms)], brands, numbers: all.filter((w) => /^\d+(?:\.\d+)?$/.test(w)) }
 }
 

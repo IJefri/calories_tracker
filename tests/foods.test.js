@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { setRedisClient } from '../server/store.js'
 import { normalizeOffHit } from '../server/off.js'
 import { findBasics } from '../shared/basics.js'
-import { rank as rankItems, storeQuery } from '../shared/match.js'
+import { rank as rankItems, soloQueries, sound, storeQuery, wordMatch } from '../shared/match.js'
 import { normalizeSilpo, silpoNutrients } from '../server/silpo.js'
 import { normalizeZakaz } from '../server/zakaz.js'
 import { sanitizeFood } from '../shared/validate.js'
@@ -156,6 +156,27 @@ test('підбір: саме той товар — першим, чужа мар
   assert.deepEqual(names(['Батончик Mars шоколадний', 'Десерт сінабон з корицею'], 'сінабон шоколадний'), ['Десерт сінабон з корицею'])
   // апостроф будь-якого виду
   assert.equal(names(['Сир з коров’ячого молока'], "коров'яче").length, 1)
+})
+
+test('підбір: марку кирилицею впізнаємо в латиниці за звучанням, без списку марок', () => {
+  for (const w of ['мюллер', 'Müller', 'mueller', 'muller']) assert.equal(sound(w.toLowerCase()), 'muler')
+  assert.equal(sound('якобс'), sound('jacobs'))
+  assert.equal(sound('активіа'), sound('activia'))
+  assert.equal(wordMatch('мюллер', 'muller'), 2)
+  assert.equal(wordMatch('мюллера', 'muller'), 2)
+  assert.equal(wordMatch('müller', 'muller'), 2)
+  // схожі, але інші марки — ні
+  assert.equal(wordMatch('мюллер', 'miller'), 0)
+  assert.equal(wordMatch('мюллер', 'meller'), 0)
+  const names = (titles, q) => rankItems(titles.map((name) => ({ name, brand: name.split(' ')[1] })), q).map((r) => r.item.name)
+  assert.deepEqual(
+    names(['Батончик Picnic шоколадний', 'Пиво Miller світле', 'Йогурт Muller з шоколадними кульками'], 'мюллер шоколадний'),
+    ['Йогурт Muller з шоколадними кульками'],
+  )
+  // окремі слова для магазинного пошуку: без прикметників і слів про приготування
+  assert.deepEqual(soloQueries('мюллер шоколадний'), ['мюллер'])
+  assert.deepEqual(soloQueries('йогурт мюллер шоколадний'), ['йогурт', 'мюллер'])
+  assert.deepEqual(soloQueries('гречка'), [])
 })
 
 test('довідник: прості продукти без марки', () => {
@@ -326,6 +347,27 @@ test('search: мало в Сільпо — доповнюємо по черзі,
   assert.deepEqual(res.body.results.map((r) => r.id), ['silpo-3000001', 'zakaz-4820000000002', 'off-4813494063866'])
   assert.equal(net.calls.off, 1)
   assert.match(res.headers['CDN-Cache-Control'], /max-age=86400/)
+})
+
+test('search: «мюллер шоколадний» тоне в шоколаді — марку шукаємо окремим словом', async () => {
+  const muller = silpoItem({ title: 'Йогурт Muller з шоколадними кульками 3,8%', brandTitle: 'Muller', slug: 'muller', externalProductId: 4000001 })
+  const chocolate = Array.from({ length: 6 }, (_, i) =>
+    silpoItem({ title: `Батончик Picnic шоколадний ${i}`, brandTitle: 'Picnic', slug: `picnic-${i}`, externalProductId: 4100000 + i }),
+  )
+  const asked = []
+  const plain = globalThis.fetch
+  globalThis.fetch = async (url, init) => {
+    const u = String(url)
+    const q = /[?&]search=([^&]+)/.exec(u)?.[1]
+    if (u.startsWith('https://sf-ecom-api.silpo.ua/') && q) {
+      asked.push(decodeURIComponent(q))
+      net.silpoItems = decodeURIComponent(q) === 'мюллер' ? [muller] : chocolate
+    }
+    return plain(url, init)
+  }
+  const res = await call(search, { query: { q: 'мюллер шоколадний' } })
+  assert.deepEqual(asked, ['мюллер шоколадний', 'мюллер'])
+  assert.equal(res.body.results[0].id, 'silpo-4000001')
 })
 
 test('search: частина карток Сільпо не відкрилась — результат є, але кеш короткий', async () => {

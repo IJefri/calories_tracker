@@ -23,7 +23,7 @@ import { KEYS, parseStored, redis } from '../server/store.js'
 import { findVarusByEan, searchVarus } from '../server/varus.js'
 import { findZakazByEan, searchZakaz } from '../server/zakaz.js'
 import { findBasics } from '../shared/basics.js'
-import { PREPARATION, brandQueries, rank, storeQuery } from '../shared/match.js'
+import { PREPARATION, brandQueries, rank, soloQueries, storeQuery } from '../shared/match.js'
 import { LIMITS, canonicalEan, normalizeQuery } from '../shared/model.js'
 
 /** @typedef {import('../shared/model.js').FoodItem} FoodItem */
@@ -137,19 +137,25 @@ async function searchCatalogs(q, deadline) {
       return []
     }
   }
-  /** Видачу джерел чергуємо: за рівної відповідності — по одному з кожного. @param {Source[]} sources @param {string[]} [texts] */
-  const askAll = async (sources, texts = [asked]) => {
-    const lists = await Promise.all(texts.flatMap((text) => sources.map((source) => ask(source, text))))
+  /** Видачу джерел чергуємо (merge): за рівної відповідності — по одному з кожного. @param {Source[]} sources @param {string[]} [texts] */
+  const gather = (sources, texts = [asked]) => Promise.all(texts.flatMap((text) => sources.map((source) => ask(source, text))))
+  /** @param {FoodItem[][]} lists */
+  const merge = (lists) => {
     for (let i = 0; lists.some((list) => i < list.length); i++) {
       add(lists.flatMap((list) => list[i] ?? []))
     }
   }
 
   // марку питаємо ще й окремо в обох написаннях: «сінабон» у Сільпо є, а за «cinnabon» — ні
-  await askAll(MAIN_SOURCES, [...new Set([asked, ...brandQueries(q)])])
+  merge(await gather(MAIN_SOURCES, [...new Set([asked, ...brandQueries(q)])]))
   let ranked = rank(pool, q)
   if (ranked.length < MIN_RESULTS || !ranked.some((r) => r.exact)) {
-    await askAll(BACKUP_SOURCES)
+    // саме того товару немає: магазинний пошук на кілька слів часто тоне в найпопулярнішому з них
+    // («мюллер шоколадний» → шоколад), тож основним каталогам — ще й кожне слово окремо
+    const solo = ranked.some((r) => r.exact) ? [] : soloQueries(named)
+    const [main, backup] = await Promise.all([solo.length ? gather(MAIN_SOURCES, solo) : [], gather(BACKUP_SOURCES)])
+    merge(main) // основні каталоги — першими: їхній дублікат лишається
+    merge(backup)
     ranked = rank(pool, q)
   }
   const basics = findBasics(q)
