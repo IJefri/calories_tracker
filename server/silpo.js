@@ -15,6 +15,7 @@ import { round1 } from '../shared/nutrition.js'
 import { obj, str } from '../shared/validate.js'
 import { fetchJson, parseNumber } from './catalog.js'
 import { HttpError, timeLeft } from './http.js'
+import { findOffByEan } from './off.js'
 
 /** @typedef {import('../shared/model.js').FoodItem} FoodItem */
 
@@ -28,6 +29,12 @@ export const DETAILS = 20
 const LIST_TIMEOUT_MS = 4000
 /** Найдовше чекаємо картку товару (і без дедлайну — AbortSignal.timeout(Infinity) кидає помилку). */
 const DETAIL_TIMEOUT_MS = 4000
+/**
+ * У частини карток Сільпо харчова цінність порожня (Bakoma MEN SKYR), хоча штрихкод є: для стількох
+ * найкращих таких товарів беремо калорії з Open Food Facts за штрихкодом, а назву й фото — з Сільпо.
+ */
+const BY_EAN = 3
+const EAN_TIMEOUT_MS = 2500
 
 const SLUG_RE = /^[a-z0-9-]{1,200}$/
 const ICON_RE = /^[\w-]{1,100}\.(?:png|jpe?g|webp)$/
@@ -69,11 +76,12 @@ export function silpoNutrients(detail) {
  * Товар зі списку + його картка → FoodItem, або null, якщо товар непридатний.
  * @param {unknown} listItem
  * @param {unknown} detail
+ * @param {FoodItem['per100'] | null} [fallback] харчова цінність з іншої бази, якщо в картці її немає
  * @returns {FoodItem | null}
  */
-export function normalizeSilpo(listItem, detail) {
+export function normalizeSilpo(listItem, detail, fallback = null) {
   const it = obj(listItem)
-  const per100 = silpoNutrients(detail)
+  const per100 = silpoNutrients(detail) ?? fallback
   if (!per100) return null
 
   const code = String(it.externalProductId ?? '')
@@ -82,8 +90,7 @@ export function normalizeSilpo(listItem, detail) {
   if (!name) return null
 
   const image = typeof it.icon === 'string' && ICON_RE.test(it.icon) ? IMAGE_URL + it.icon : null
-  const barcodes = obj(detail).barcodes
-  const barcode = (Array.isArray(barcodes) ? barcodes : []).map(canonicalEan).find(Boolean) ?? null
+  const barcode = eanOf(detail)
   return {
     id: `silpo-${code}`,
     name,
@@ -98,6 +105,21 @@ export function normalizeSilpo(listItem, detail) {
     ...(typeof it.slug === 'string' && SLUG_RE.test(it.slug) ? { shopUrl: `https://silpo.ua/product/${it.slug}` } : {}),
   }
 }
+
+/**
+ * Коректні штрихкоди з картки товару; внутрішні магазинні («02…», «2…») — у кінці, бо в інших базах їх немає.
+ * @param {unknown} detail
+ * @returns {string[]}
+ */
+function eansOf(detail) {
+  const barcodes = obj(detail).barcodes
+  const all = (Array.isArray(barcodes) ? barcodes : []).map(canonicalEan).filter((b) => b !== null)
+  const local = (/** @type {string} */ b) => /^0?2/.test(b)
+  return [...new Set([...all.filter((b) => !local(b)), ...all.filter(local)])]
+}
+
+/** @param {unknown} detail */
+const eanOf = (detail) => eansOf(detail)[0] ?? null
 
 /**
  * Пошук у Сільпо. Кидає HttpError, якщо недоступний сам пошук або не відкрилась жодна картка.
@@ -129,11 +151,28 @@ export async function searchSilpo(query, { deadline = Infinity, fetchImpl = fetc
   const failed = details.filter((d) => d.status === 'rejected').length
   if (failed === top.length) throw new HttpError(502, 'catalog_unavailable')
 
+  // картки без харчової цінності, але зі штрихкодом — калорії з OFF (лише кілька найкращих)
+  /** @type {Map<number, FoodItem['per100']>} */
+  const borrowed = new Map()
+  const missing = details
+    .map((d, i) => ({ i, eans: d.status === 'fulfilled' && !silpoNutrients(d.value) ? eansOf(d.value).slice(0, 2) : [] }))
+    .filter((m) => m.eans.length)
+    .slice(0, BY_EAN)
+  if (missing.length) {
+    const eanDeadline = Math.min(deadline, Date.now() + EAN_TIMEOUT_MS)
+    const lookups = missing.flatMap((m) => m.eans.map((ean) => ({ i: m.i, ean })))
+    const found = await Promise.allSettled(lookups.map((l) => findOffByEan(l.ean, { deadline: eanDeadline, fetchImpl })))
+    lookups.forEach(({ i }, k) => {
+      const f = found[k]
+      if (f?.status === 'fulfilled' && f.value && !borrowed.has(i)) borrowed.set(i, f.value.per100)
+    })
+  }
+
   /** @type {FoodItem[]} */
   const results = []
   const seen = new Set()
   details.forEach((d, i) => {
-    const item = d.status === 'fulfilled' ? normalizeSilpo(top[i], d.value) : null
+    const item = d.status === 'fulfilled' ? normalizeSilpo(top[i], d.value, borrowed.get(i)) : null
     if (!item || seen.has(item.id)) return
     seen.add(item.id)
     results.push(item)

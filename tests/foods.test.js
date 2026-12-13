@@ -4,7 +4,7 @@ import { setRedisClient } from '../server/store.js'
 import { normalizeOffHit } from '../server/off.js'
 import { findBasics } from '../shared/basics.js'
 import { rank as rankItems, soloQueries, sound, storeQuery, wordMatch } from '../shared/match.js'
-import { normalizeSilpo, silpoNutrients } from '../server/silpo.js'
+import { normalizeSilpo, searchSilpo, silpoNutrients } from '../server/silpo.js'
 import { normalizeZakaz } from '../server/zakaz.js'
 import { sanitizeFood } from '../shared/validate.js'
 import { canonicalEan, portionUnitLabel } from '../shared/model.js'
@@ -141,6 +141,30 @@ test('Сільпо: нормалізація товару', () => {
   assert.equal(normalizeSilpo(silpoItem({ externalProductId: 'abc' }), silpoDetail()), null)
   assert.equal(normalizeSilpo(silpoItem({ title: ' ' }), silpoDetail()), null)
   assert.equal(normalizeSilpo(silpoItem(), silpoDetail(null)), null)
+})
+
+test('Сільпо: картка без харчової цінності — калорії з OFF за штрихкодом, назва з Сільпо', async () => {
+  const offAsked = []
+  const fetchImpl = async (url) => {
+    const u = String(url)
+    if (u.includes('openfoodfacts.org/api/v2/product/')) {
+      const ean = /product\/(\d+)\.json/.exec(u)?.[1]
+      offAsked.push(ean)
+      return ean === '5900197030703'
+        ? new Response(JSON.stringify({ status: 1, product: { product_name: 'MEN Skyr', nutriments: { 'energy-kcal_100g': 81, proteins_100g: 7, fat_100g: 2, carbohydrates_100g: 8.8 } } }))
+        : new Response('{}', { status: 404 })
+    }
+    if (/\/products\/[^/?]+$/.test(u)) return new Response(JSON.stringify({ ...silpoDetail(null, {}), barcodes: ['0250015739659', '5900197030703'] }))
+    return new Response(JSON.stringify({ items: [silpoItem({ title: 'Йогурт Bakoma MEN SKYR ваніль 2%', brandTitle: 'Bakoma', slug: 'bakoma-men-skyr', externalProductId: 961300 })] }))
+  }
+  const { results } = await searchSilpo('bakoma men skyr', { fetchImpl })
+  // внутрішній магазинний код («02…») — останнім
+  assert.equal(offAsked[0], '5900197030703')
+  assert.equal(results.length, 1)
+  assert.equal(results[0].name, 'Йогурт Bakoma MEN SKYR ваніль 2%')
+  assert.equal(results[0].source, 'silpo')
+  assert.equal(results[0].per100.kcal, 81)
+  assert.equal(results[0].barcode, '5900197030703')
 })
 
 test('підбір: саме той товар — першим, чужа марка й інша страва — нижче', () => {
