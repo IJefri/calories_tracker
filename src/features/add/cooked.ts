@@ -1,39 +1,61 @@
-/** Крупи, макарони, бобові: сухими важать одне, а на тарілці — зовсім інше. */
-const GARNISH =
-  /макарон|спагет|вермішел|локшин|пенне|фузіл|фетучин|паста(?! (?:з )?(?:арахіс|горіх|томат|шоколад|мигдал))|гречк|гречан|булгур|кускус|перлов|пшон|ячн|крупа|крупи|вівсян|кіноа|сочевиц|квасол|горох|(?:^|[^\p{L}])(?:рис|нут)(?!\p{L})/iu
+import { coefKey, findCoef, isDryGarnish, looksCooked, parseSaved, validCoef, type SavedCoef } from '@shared/cooked.js'
+import type { Nutrients } from '@shared/model.js'
+import { toDateKey } from '@/lib/date'
 
-export const isGarnish = (name: string) => GARNISH.test(name)
+export { coefKey, isDryGarnish, isGarnish, looksCooked } from '@shared/cooked.js'
+export type { SavedCoef }
 
-/** Калорійність сухої крупи чи макаронів — калькулятор відкриваємо одразу. */
-export const isDryGarnish = (name: string, kcal: number) => isGarnish(name) && kcal >= 280 && kcal <= 420
+const KEY = 'coef:v2'
+const OLD_KEY = 'coef:v1'
 
-/** Цифри вже для готової страви: коефіцієнт тут занизив би калорії. */
-export const looksCooked = (name: string, kcal: number) =>
-  /варен|відварн|на воді/i.test(name) || (isGarnish(name) && kcal > 0 && kcal < 200)
-
-const KEY = 'coef:v1'
-const keyOf = (name: string) => name.trim().toLowerCase()
-
-function all(): Record<string, number> {
+/** Усі запам'ятовані коефіцієнти на цьому пристрої. */
+export function allCoefs(): Record<string, SavedCoef> {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}')
-    return value && typeof value === 'object' ? (value as Record<string, number>) : {}
+    const raw = localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY) ?? '{}'
+    return parseSaved(JSON.parse(raw))
   } catch {
     return {}
   }
 }
 
-/** Коефіцієнт, яким цей продукт рахували минулого разу (на цьому пристрої). */
+/** Коефіцієнт для цього продукту (чи того самого виду крупи), з датою, коли його задали. */
+export const findSavedCoef = (name: string): SavedCoef | null => findCoef(allCoefs(), name)
+
+/** Коефіцієнт, яким цей продукт рахували минулого разу. */
 export function loadCoef(name: string): number | null {
-  const k = all()[keyOf(name)]
-  return typeof k === 'number' && k > 0 ? k : null
+  return allCoefs()[coefKey(name)]?.coef ?? null
 }
 
-export function saveCoef(name: string, coef: number) {
-  if (!keyOf(name) || coef < 0.1 || coef > 10) return
+/** Сухий продукт, до якого прив'язано коефіцієнт: голосом «гречка варена» запишемо саме його. */
+export interface CoefFood {
+  per100: Nutrients
+  foodId?: string | undefined
+  shopUrl?: string | undefined
+}
+
+export function saveCoef(name: string, coef: number, food?: CoefFood) {
+  const key = coefKey(name)
+  if (!key || !validCoef(coef)) return
+  const prev = allCoefs()
+  // продукт пам'ятаємо лише сухий: з цифрами готової страви коефіцієнт занизив би калорії
+  const dry = food && isDryGarnish(name, food.per100.kcal) && !looksCooked(name, food.per100.kcal) ? food : undefined
+  const entry: SavedCoef = {
+    coef: Math.round(coef * 100) / 100,
+    date: toDateKey(),
+    name: name.trim(),
+    per100: dry?.per100 ?? prev[key]?.per100,
+    foodId: dry ? dry.foodId : prev[key]?.foodId,
+    shopUrl: dry ? dry.shopUrl : prev[key]?.shopUrl,
+  }
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...all(), [keyOf(name)]: coef }))
+    localStorage.setItem(KEY, JSON.stringify({ ...prev, [key]: entry }))
   } catch {
     // сховище недоступне — коефіцієнт просто не запам'ятається
   }
+}
+
+/** «12.12» — коли задали коефіцієнт. */
+export function coefDate(c: SavedCoef): string {
+  const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(c.date)
+  return m ? `${m[2]}.${m[1]}` : ''
 }

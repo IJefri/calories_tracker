@@ -103,7 +103,7 @@ function WeightEdit({ entry, per100, onDone }: { entry: Entry; per100: Entry['pe
       {portion && unitGrams !== null && (
         <PortionCounter unit={portion.unit} unitGrams={unitGrams} count={portion.count} onChange={setCount} />
       )}
-      <CookedWeight name={entry.name} kcal={per100.kcal} value={value} onChange={setGrams}>
+      <CookedWeight name={entry.name} kcal={per100.kcal} food={{ per100, shopUrl: entry.shopUrl }} value={value} onChange={setGrams}>
         {(open) => (
           <GramsField label={open ? 'Суха маса' : 'Вага порції'} value={value} onChange={setGrams} autoFocus={!open && !entry.portion} />
         )}

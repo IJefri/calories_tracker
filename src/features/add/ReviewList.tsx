@@ -126,6 +126,7 @@ export function ReviewList({
                 key={option.name}
                 name={option.name}
                 kcal={option.per100.kcal}
+                food={option}
                 value={row.grams}
                 onChange={(grams) => update(row.key, { grams })}
                 compact

@@ -134,7 +134,7 @@ export function PortionStep({ item, meal, onDone, onEditFood }: PortionStepProps
         </div>
       )}
 
-      <CookedWeight name={item.name} kcal={p.kcal} value={value} onChange={setGrams}>
+      <CookedWeight name={item.name} kcal={p.kcal} food={{ per100: p, foodId: item.id, shopUrl: item.shopUrl }} value={value} onChange={setGrams}>
         {(open) => (
           <GramsField
             label={open ? 'Суха маса' : 'Скільки з’їли'}

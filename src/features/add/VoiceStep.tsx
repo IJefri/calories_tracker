@@ -1,5 +1,6 @@
 import { LoaderCircle, Mic, Square } from 'lucide-react'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { dryFromCooked, garnishState, isDryGarnish } from '@shared/cooked.js'
 import { nutritionGap, rank, similarNutrition, words } from '@shared/match.js'
 import { type FoodItem, type MealType } from '@shared/model.js'
 import { api, type VoiceItem } from '@/data/api'
@@ -9,6 +10,7 @@ import { haptic } from '@/lib/haptics'
 import { labelError } from '@/lib/labelPhoto'
 import { MAX_SECONDS, startRecording, toWavBase64, type Recording } from '@/lib/voice'
 import { ReviewList } from './ReviewList'
+import { coefDate, findSavedCoef } from './cooked'
 import { dishSource, findProducts, toOption, type Option, type Row } from './review'
 
 type State =
@@ -55,7 +57,7 @@ async function toRow(item: VoiceItem, key: number, signal: AbortSignal): Promise
     // українські магазини — попереду закордонних позицій Open Food Facts
     .sort((a, b) => Number(a.source === 'off') - Number(b.source === 'off'))
   const estimate: Option = { source: `оцінка ШІ з голосу, без джерела${missed}`, name: item.name, per100: item.per100 }
-  return {
+  const row: Row = {
     key,
     item,
     // вагу не назвали — беремо порцію закладу
@@ -64,6 +66,49 @@ async function toRow(item: VoiceItem, key: number, signal: AbortSignal): Promise
     selected: 0,
     on: true,
   }
+  return item.place ? row : withCoef(row, [...mine.map(toOption), ...ranked.map((r) => toOption(r.item))])
+}
+
+const fmt = (n: number) => String(n).replace('.', ',')
+
+/**
+ * Крупа з моїм коефіцієнтом. «Гречка суха 150 г» — пишемо 150 г сухої як є.
+ * «Гречка варена 300 г» — ділимо на останній коефіцієнт і пишемо суху масу того сухого продукту,
+ * з яким цей коефіцієнт задали. Коефіцієнта ще немає — лишаємо як було (варена, з калоріями готової).
+ */
+function withCoef(row: Row, found: Option[]): Row {
+  const { item } = row
+  const state = garnishState(item.name, item.per100.kcal)
+  if (!state) return row
+  const saved = findSavedCoef(item.name)
+  // сухий продукт: той, з яким задали коефіцієнт, а як його не запам'ятали — сухий з того, що знайшли
+  const dryOption: Option | undefined = saved?.per100
+    ? {
+        source: `Мій коефіцієнт${coefDate(saved) ? ` від ${coefDate(saved)}` : ''}`,
+        name: saved.name,
+        per100: saved.per100,
+        ...(saved.foodId ? { foodId: saved.foodId } : {}),
+        shopUrl: saved.shopUrl,
+        link: saved.shopUrl,
+      }
+    : found.find((o) => isDryGarnish(o.name, o.per100.kcal) && (!saved || o.name.toLowerCase() === saved.name.toLowerCase())) ??
+      found.find((o) => isDryGarnish(o.name, o.per100.kcal))
+  const pickDry = (grams: number, note: string): Row => {
+    if (!dryOption) return { ...row, note: 'сухого продукту не знайшов — перевірте' }
+    const rest = row.options.filter((o) => !(o.name === dryOption.name && o.foodId === dryOption.foodId))
+    return { ...row, grams: String(grams), options: [dryOption, ...rest], selected: 0, note }
+  }
+  if (state === 'dry') {
+    // сказали суху масу — нічого не ділимо, лише ставимо сухий продукт першим
+    const selected = row.options[row.selected]
+    if (selected && isDryGarnish(selected.name, selected.per100.kcal) && !saved?.per100) return { ...row, note: 'суха маса' }
+    return pickDry(item.grams, 'суха маса')
+  }
+  if (!saved) return { ...row, note: 'коефіцієнта ще немає — записую як варену' }
+  if (!item.amountSaid) return row
+  const dry = dryFromCooked(item.grams, saved.coef)
+  const date = coefDate(saved)
+  return pickDry(dry, `варена ${item.grams} г ÷ ${fmt(saved.coef)}${date ? ` (коеф від ${date})` : ''} = ${dry} г сухої`)
 }
 /** Варіант з інтернету, а коли його немає — чому (рядком). */
 async function findDish({ name, place }: VoiceItem, signal: AbortSignal): Promise<{ option: Option; portion: number | null } | string> {
@@ -188,7 +233,9 @@ export function VoiceStep({ meal, onDone }: { meal: MealType; onDone: () => void
       onAgain={() => setState({ s: 'idle' })}
       againLabel="Ще раз"
       {...(heard ? { note: `Почув: «${heard}»` } : {})}
-      amountText={(row) => (row.item.amountSaid ? `Сказано: ${row.item.amount}` : 'Вагу не названо — перевірте')}
+      amountText={(row) =>
+        (row.item.amountSaid ? `Сказано: ${row.item.amount}` : 'Вагу не названо — перевірте') + (row.note ? ` · ${row.note}` : '')
+      }
     />
   )
 }

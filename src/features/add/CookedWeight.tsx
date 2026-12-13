@@ -2,7 +2,7 @@ import { CookingPot } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { NumberField } from '@/components/ui/Field'
 import { parseNum } from '@/lib/format'
-import { isDryGarnish, isGarnish, loadCoef, looksCooked, saveCoef } from './cooked'
+import { coefDate, coefKey, findSavedCoef, isDryGarnish, isGarnish, looksCooked, saveCoef, type CoefFood } from './cooked'
 
 const positive = (v: string) => {
   const n = parseNum(v)
@@ -20,6 +20,7 @@ export function CookedWeight({
   value,
   onChange,
   compact = false,
+  food,
   children,
 }: {
   name: string
@@ -30,11 +31,15 @@ export function CookedWeight({
   onChange: (grams: string) => void
   /** у списках кнопку показуємо лише для круп і макаронів */
   compact?: boolean
+  /** сам продукт: коефіцієнт запам'ятаємо разом із ним, щоб голосом «гречка варена» записати саме його */
+  food?: CoefFood
   children: (open: boolean) => ReactNode
 }) {
-  const [saved] = useState(() => loadCoef(name))
+  // свій коефіцієнт продукту, а як його немає — того самого виду крупи (останній)
+  const [saved] = useState(() => findSavedCoef(name))
   const [open, setOpen] = useState(() => saved !== null || isDryGarnish(name, kcal))
-  const [coef, setCoef] = useState(() => (saved === null ? '' : fmt(saved, 2)))
+  const [coef, setCoef] = useState(() => (saved === null ? '' : fmt(saved.coef, 2)))
+  const [edited, setEdited] = useState(false)
   // останнє, що ввели в «готових»: поки суху масу не змінили деінде, воно головне
   const [typed, setTyped] = useState<{ cooked: string; grams: string } | null>(null)
   const [batchDry, setBatchDry] = useState('')
@@ -67,8 +72,9 @@ export function CookedWeight({
 
   const changeCoef = (next: string) => {
     setCoef(next)
+    setEdited(true)
     const n = positive(next)
-    if (n) saveCoef(name, n)
+    if (n) saveCoef(name, n, food)
     if (driven) fromCooked(typed.cooked, n)
   }
 
@@ -87,7 +93,16 @@ export function CookedWeight({
         <NumberField label="Коеф" value={coef} onChange={changeCoef} />
       </div>
       {children(true)}
-      <p className="text-xs text-muted">Суха маса = готових ÷ коеф. Калорії рахуються з сухої.</p>
+      <p className="text-xs text-muted">
+        Суха маса = готових ÷ коеф. Калорії рахуються з сухої.
+        {saved && !edited && (
+          <>
+            {' '}
+            Коеф {coefKey(saved.name) === coefKey(name) ? '' : `з «${saved.name}» `}
+            {coefDate(saved) ? `від ${coefDate(saved)}` : 'збережений раніше'}.
+          </>
+        )}
+      </p>
       {looksCooked(name, kcal) && (
         <p className="rounded-xl bg-warning/10 px-3 py-2 text-xs text-warning">
           Цифри цього продукту вже для готової страви — з коефіцієнтом калорії будуть занижені. Оберіть сухий продукт.

@@ -105,7 +105,7 @@ export function MatchStep({ label, meal, onDone, onSearch }: MatchStepProps) {
           </div>
         </div>
 
-        <CookedWeight key={item.id} name={item.name} kcal={item.per100.kcal} value={value} onChange={setTyped}>
+        <CookedWeight key={item.id} name={item.name} kcal={item.per100.kcal} food={{ per100: item.per100, foodId: item.id, shopUrl: item.shopUrl }} value={value} onChange={setTyped}>
           {(cooking) => (
             <div className="flex items-center gap-2">
               <input

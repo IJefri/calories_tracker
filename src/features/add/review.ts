@@ -30,6 +30,8 @@ export interface Row {
   selected: number
   /** чи додавати цей продукт */
   on: boolean
+  /** як перерахували вагу (варена крупа → суха за коефіцієнтом) */
+  note?: string
 }
 
 const SOURCE_LABELS: Record<FoodSource, string> = {
