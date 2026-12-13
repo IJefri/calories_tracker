@@ -78,7 +78,7 @@ export function SearchStep({ query, onQuery, onPick, onManual, onScan, onPhoto, 
             value={query}
             onChange={(e) => onQuery(e.target.value)}
             aria-label="Пошук страви або продукту"
-            placeholder="Страва чи продукт…"
+            placeholder="Знайти страву…"
             className="w-full min-w-0 bg-transparent text-[19px] outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
           />
           {query && (
