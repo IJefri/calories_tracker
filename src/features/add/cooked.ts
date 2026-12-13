@@ -1,9 +1,9 @@
-import { coefKey, findCoef, isDryGarnish, looksCooked, parseSaved, validCoef, type SavedCoef } from '@shared/cooked.js'
+import { coefKey, findCoef, isDryGarnish, looksCooked, parseBatches, parseSaved, validCoef, type SavedBatch, type SavedCoef } from '@shared/cooked.js'
 import type { Nutrients } from '@shared/model.js'
 import { toDateKey } from '@/lib/date'
 
 export { coefKey, isDryGarnish, isGarnish, looksCooked } from '@shared/cooked.js'
-export type { SavedCoef }
+export type { SavedBatch, SavedCoef }
 
 const KEY = 'coef:v2'
 const OLD_KEY = 'coef:v1'
@@ -54,8 +54,35 @@ export function saveCoef(name: string, coef: number, food?: CoefFood) {
   }
 }
 
+const BATCH_KEY = 'coef-batch:v1'
+
+function allBatches(): Record<string, SavedBatch> {
+  try {
+    return parseBatches(JSON.parse(localStorage.getItem(BATCH_KEY) ?? '{}'))
+  } catch {
+    return {}
+  }
+}
+
+/** Остання варка цього продукту (чи того самого виду крупи) — щоб дозаповнити пізніше. */
+export const findBatch = (name: string): SavedBatch | null => findCoef(allBatches(), name)
+
+/** Зберігаємо навіть недозаповнену варку: суху масу зараз, готову — коли зважу. */
+export function saveBatch(name: string, dry: number | null, cooked: number | null) {
+  const key = coefKey(name)
+  if (!key) return
+  const all = allBatches()
+  if (dry === null && cooked === null) delete all[key]
+  else all[key] = { name: name.trim(), date: toDateKey(), dry, cooked }
+  try {
+    localStorage.setItem(BATCH_KEY, JSON.stringify(all))
+  } catch {
+    // сховище недоступне — варка не запам'ятається
+  }
+}
+
 /** «12.12» — коли задали коефіцієнт. */
-export function coefDate(c: SavedCoef): string {
+export function coefDate(c: { date: string }): string {
   const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(c.date)
   return m ? `${m[2]}.${m[1]}` : ''
 }

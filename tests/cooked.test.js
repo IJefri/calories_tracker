@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { dryFromCooked, findCoef, garnishBase, garnishState, parseSaved } from '../shared/cooked.js'
+import { dryFromCooked, findCoef, garnishBase, garnishState, parseBatches, parseSaved } from '../shared/cooked.js'
 
 const DRY = { kcal: 343, protein: 12.6, fat: 3.3, carbs: 62 }
 
@@ -45,4 +45,15 @@ test('старий формат без дати читається, сміття
 test('варена 300 г при коеф 2,4 — 125 г сухої', () => {
   assert.equal(dryFromCooked(300, 2.4), 125)
   assert.equal(dryFromCooked(1, 9), 1)
+})
+
+test('недозаповнена варка: лише суха маса зберігається, порожня — ні', () => {
+  const batches = parseBatches({
+    'гречка ядриця': { name: 'Гречка ядриця', date: '2026-12-13', dry: 200, cooked: null },
+    'рис': { name: 'Рис', date: '2026-12-12', dry: null, cooked: null },
+    'булгур': { name: 'Булгур', date: '2026-12-12', dry: -5, cooked: 'x' },
+  })
+  assert.deepEqual(Object.keys(batches), ['гречка ядриця'])
+  assert.equal(findCoef(batches, 'Гречка')?.dry, 200)
+  assert.equal(findCoef(batches, 'Гречка ядриця')?.cooked, null)
 })

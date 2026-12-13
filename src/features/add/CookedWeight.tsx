@@ -2,7 +2,7 @@ import { CookingPot } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { NumberField } from '@/components/ui/Field'
 import { parseNum } from '@/lib/format'
-import { coefDate, coefKey, findSavedCoef, isDryGarnish, isGarnish, looksCooked, saveCoef, type CoefFood } from './cooked'
+import { coefDate, coefKey, findBatch, findSavedCoef, isDryGarnish, isGarnish, looksCooked, saveBatch, saveCoef, type CoefFood } from './cooked'
 
 const positive = (v: string) => {
   const n = parseNum(v)
@@ -37,13 +37,18 @@ export function CookedWeight({
 }) {
   // свій коефіцієнт продукту, а як його немає — того самого виду крупи (останній)
   const [saved] = useState(() => findSavedCoef(name))
-  const [open, setOpen] = useState(() => saved !== null || isDryGarnish(name, kcal))
+  // недозаповнена варка: «зварив 200 г сухих» вписали раніше, готову вагу — зараз
+  const [stored] = useState(() => findBatch(name))
+  const [open, setOpen] = useState(() => saved !== null || stored !== null || isDryGarnish(name, kcal))
   const [coef, setCoef] = useState(() => (saved === null ? '' : fmt(saved.coef, 2)))
   const [edited, setEdited] = useState(false)
   // останнє, що ввели в «готових»: поки суху масу не змінили деінде, воно головне
   const [typed, setTyped] = useState<{ cooked: string; grams: string } | null>(null)
-  const [batchDry, setBatchDry] = useState('')
-  const [batchCooked, setBatchCooked] = useState('')
+  const [batchDry, setBatchDry] = useState(() => (stored?.dry ? fmt(stored.dry) : ''))
+  const [batchCooked, setBatchCooked] = useState(() => (stored?.cooked ? fmt(stored.cooked) : ''))
+  // готову вагу ввели саме зараз (а не підставили з минулої варки)
+  const [cookedNow, setCookedNow] = useState(false)
+  const [batchSaved, setBatchSaved] = useState(false)
 
   if (!open) {
     return (
@@ -78,13 +83,31 @@ export function CookedWeight({
     if (driven) fromCooked(typed.cooked, n)
   }
 
-  const batch = (nextDry: string, nextCooked: string) => {
+  const batch = (nextDry: string, typedCooked: string, cookedTyped: boolean) => {
+    // нова варка: стара готова вага до неї не стосується, інакше коеф вийде хибний
+    const nextCooked = cookedTyped || cookedNow ? typedCooked : ''
+    if (cookedTyped) setCookedNow(true)
     setBatchDry(nextDry)
     setBatchCooked(nextCooked)
     const a = positive(nextDry)
     const b = positive(nextCooked)
+    saveBatch(name, a, b)
+    setBatchSaved(true)
     if (a && b) changeCoef(fmt(b / a, 2))
   }
+  const batchA = positive(batchDry)
+  const batchB = positive(batchCooked)
+  const batchNote = batchSaved
+    ? batchA && !batchB
+      ? 'Збережено. Коли зважиш готову — впиши «Вийшло готових» (тут або наступного разу).'
+      : batchA && batchB
+        ? `Збережено: коеф ${fmt(batchB / batchA, 2)}.`
+        : batchB
+          ? 'Збережено. Впиши ще, скільки зварив сухих.'
+          : ''
+    : stored
+      ? `Варка від ${coefDate(stored) || 'раніше'}${stored.dry && !stored.cooked ? ' — не вистачає ваги готової' : ''}.`
+      : ''
 
   return (
     <div className="flex flex-col gap-3 rounded-2xl border border-primary/40 p-3">
@@ -110,9 +133,10 @@ export function CookedWeight({
       )}
       <p className="-mb-1 text-xs font-medium text-muted">Не знаєте коеф? Скільки зварили і скільки вийшло:</p>
       <div className="grid grid-cols-2 gap-3">
-        <NumberField label="Зварив сухих" suffix="г" value={batchDry} onChange={(v) => batch(v, batchCooked)} />
-        <NumberField label="Вийшло готових" suffix="г" value={batchCooked} onChange={(v) => batch(batchDry, v)} />
+        <NumberField label="Зварив сухих" suffix="г" value={batchDry} onChange={(v) => batch(v, batchCooked, false)} />
+        <NumberField label="Вийшло готових" suffix="г" value={batchCooked} onChange={(v) => batch(batchDry, v, true)} />
       </div>
+      {batchNote && <p className="-mt-1 text-xs text-muted">{batchNote}</p>}
     </div>
   )
 }

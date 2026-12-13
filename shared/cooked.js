@@ -82,9 +82,10 @@ const meaningful = (name) =>
 /**
  * Коефіцієнт для продукту: спершу саме для цієї назви, далі — для того самого виду
  * (більше спільних слів, потім свіжіший). Так «гречка варена» знайде «Гречку ядрицю».
- * @param {Record<string, SavedCoef>} saved
+ * @template {{ name: string, date: string }} T
+ * @param {Record<string, T>} saved
  * @param {string} name
- * @returns {SavedCoef | null}
+ * @returns {T | null}
  */
 export function findCoef(saved, name) {
   const exact = saved[coefKey(name)]
@@ -92,7 +93,7 @@ export function findCoef(saved, name) {
   const base = garnishBase(name)
   if (!base) return null
   const asked = meaningful(name)
-  /** @param {SavedCoef} c */
+  /** @param {T} c */
   const overlap = (c) => meaningful(c.name).filter((w) => asked.some((a) => a.slice(0, 5) === w.slice(0, 5))).length
   const same = Object.values(saved).filter((c) => garnishBase(c.name) === base)
   same.sort((a, b) => overlap(b) - overlap(a) || b.date.localeCompare(a.date))
@@ -128,6 +129,37 @@ export function parseSaved(raw) {
       per100,
       foodId: typeof v.foodId === 'string' ? v.foodId : undefined,
       shopUrl: typeof v.shopUrl === 'string' ? v.shopUrl : undefined,
+    }
+  }
+  return out
+}
+
+/**
+ * Варка, яку ще не дозаповнили: «зварив 200 г сухих», а скільки вийшло — впишу потім.
+ * @typedef {{ name: string, date: string, dry: number | null, cooked: number | null }} SavedBatch
+ */
+
+/**
+ * @param {unknown} raw
+ * @returns {Record<string, SavedBatch>}
+ */
+export function parseBatches(raw) {
+  /** @type {Record<string, SavedBatch>} */
+  const out = {}
+  if (!raw || typeof raw !== 'object') return out
+  /** @param {unknown} n */
+  const grams = (n) => (typeof n === 'number' && Number.isFinite(n) && n > 0 && n <= 100_000 ? n : null)
+  for (const [key, value] of Object.entries(raw)) {
+    if (!value || typeof value !== 'object') continue
+    const v = /** @type {Record<string, unknown>} */ (value)
+    const dry = grams(v.dry)
+    const cooked = grams(v.cooked)
+    if (dry === null && cooked === null) continue
+    out[key] = {
+      name: typeof v.name === 'string' && v.name ? v.name : key,
+      date: typeof v.date === 'string' ? v.date : '',
+      dry,
+      cooked,
     }
   }
   return out
