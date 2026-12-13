@@ -57,3 +57,26 @@ test('недозаповнена варка: лише суха маса збер
   assert.equal(findCoef(batches, 'Гречка')?.dry, 200)
   assert.equal(findCoef(batches, 'Гречка ядриця')?.cooked, null)
 })
+
+test('профіль: «Мої варки» очищуються і зливаються (на кожну крупу — свіжіша)', async () => {
+  const { sanitizeProfile } = await import('../shared/validate.js')
+  const { mergeCooking, sanitizeCooking } = await import('../shared/cooked.js')
+  const goals = { kcal: 2000, protein: 120, fat: 70, carbs: 220 }
+  assert.deepEqual(sanitizeProfile({ goals, updatedAt: 1 }).cooking, { coefs: {}, batches: {} })
+  const p = sanitizeProfile({
+    goals,
+    updatedAt: 1,
+    cooking: {
+      coefs: { 'гречка': { coef: 2.4, date: '2026-12-13', name: 'Гречка', shopUrl: 'javascript:alert(1)' }, 'зле': { coef: 99 } },
+      batches: { 'рис': { name: 'Рис', date: '2026-12-13', dry: 200, cooked: null } },
+    },
+  })
+  assert.deepEqual(Object.keys(p.cooking.coefs), ['гречка'])
+  assert.equal(p.cooking.coefs['гречка']?.shopUrl, undefined)
+  assert.equal(p.cooking.batches['рис']?.dry, 200)
+  const server = sanitizeCooking({ coefs: { 'гречка': { coef: 2.2, date: '2026-12-01', name: 'Гречка' } } })
+  const local = sanitizeCooking({ coefs: { 'гречка': { coef: 2.4, date: '2026-12-13', name: 'Гречка' }, 'рис': { coef: 3, date: '2026-12-02', name: 'Рис' } } })
+  const merged = mergeCooking(server, local)
+  assert.equal(merged.coefs['гречка']?.coef, 2.4)
+  assert.equal(merged.coefs['рис']?.coef, 3)
+})

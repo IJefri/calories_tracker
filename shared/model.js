@@ -86,7 +86,8 @@ export const CATALOG_SOURCES = ['off', 'silpo', 'novus', 'zakaz', 'varus', 'basi
 /**
  * Профіль: денні норми й цільова вага (кг, null — не задана).
  * weekendBoost — на скільки % більше калорій у суботу й неділю (0 — вимкнено), див. shared/goals.js
- * @typedef {{ goals: Goals, targetWeight: number | null, weekendBoost: number, updatedAt: number }} Profile
+ * cooking — «Мої варки»: коефіцієнти круп і недозаповнені варки (shared/cooked.js)
+ * @typedef {{ goals: Goals, targetWeight: number | null, weekendBoost: number, cooking: import('./cooked.js').Cooking, updatedAt: number }} Profile
  */
 
 /** @typedef {'weight' | 'chest' | 'waist' | 'hips'} BodyField */

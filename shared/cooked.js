@@ -170,3 +170,65 @@ export const validCoef = (coef) => Number.isFinite(coef) && coef >= 0.1 && coef 
 
 /** Суха маса з ваги готової, до грама. @param {number} cookedGrams @param {number} coef */
 export const dryFromCooked = (cookedGrams, coef) => Math.max(1, Math.round(cookedGrams / coef))
+
+/**
+ * «Мої варки» в профілі на сервері.
+ * @typedef {{ coefs: Record<string, SavedCoef>, batches: Record<string, SavedBatch> }} Cooking
+ */
+
+/** Скільки круп тримаємо — більше в «Моїх варках» не буває. */
+const MAX_COOKING = 60
+const NAME_MAX = 80
+
+/**
+ * @template {{ name: string, date: string }} T
+ * @param {Record<string, T>} records
+ * @returns {Record<string, T>}
+ */
+function trimRecords(records) {
+  const entries = Object.entries(records)
+    .filter(([key, v]) => key.length <= NAME_MAX && v.name.length <= NAME_MAX)
+    .map(([key, v]) => /** @type {[string, T]} */ ([key, { ...v, date: /^\d{4}-\d{2}-\d{2}$/.test(v.date) ? v.date : '' }]))
+    .sort((a, b) => b[1].date.localeCompare(a[1].date))
+    .slice(0, MAX_COOKING)
+  return Object.fromEntries(entries)
+}
+
+/** @param {unknown} raw @returns {Cooking} */
+export function sanitizeCooking(raw) {
+  const o = raw && typeof raw === 'object' ? /** @type {Record<string, unknown>} */ (raw) : {}
+  const coefs = trimRecords(parseSaved(o.coefs))
+  for (const c of Object.values(coefs)) {
+    // undefined у JSON не потрібні
+    if (c.per100 === undefined) delete c.per100
+    if (c.foodId === undefined) delete c.foodId
+    if (c.shopUrl === undefined || !/^https:\/\//.test(c.shopUrl)) delete c.shopUrl
+  }
+  return { coefs, batches: trimRecords(parseBatches(o.batches)) }
+}
+
+/**
+ * Злиття двох наборів (локальні дані з телефона й ті, що вже на сервері): на кожну крупу — свіжіша.
+ * @param {Cooking} a
+ * @param {Cooking} b
+ * @returns {Cooking}
+ */
+export function mergeCooking(a, b) {
+  /**
+   * @template {{ date: string }} T
+   * @param {Record<string, T>} x
+   * @param {Record<string, T>} y
+   */
+  const merge = (x, y) => {
+    /** @type {Record<string, T>} */
+    const out = { ...x }
+    for (const [k, v] of Object.entries(y)) {
+      const cur = out[k]
+      if (!cur || v.date > cur.date) out[k] = v
+    }
+    return out
+  }
+  return { coefs: merge(a.coefs, b.coefs), batches: merge(a.batches, b.batches) }
+}
+
+export const EMPTY_COOKING = /** @type {Cooking} */ ({ coefs: {}, batches: {} })

@@ -617,6 +617,7 @@ export async function saveProfile(input: ProfileInput): Promise<void> {
     goals: input.goals,
     targetWeight: input.targetWeight,
     weekendBoost: input.weekendBoost,
+    cooking: prev?.cooking,
     updatedAt: Math.max(Date.now(), (prev?.updatedAt ?? 0) + 1),
   })
   useDataStore.setState({ profile })
@@ -628,6 +629,43 @@ export async function saveProfile(input: ProfileInput): Promise<void> {
     },
   )
   if (res && !res.applied) useDataStore.setState({ profile: res.profile })
+}
+
+// ─── Мої варки: коефіцієнти круп (частина профілю) ───────────────────────────
+
+let cookingTimer: ReturnType<typeof setTimeout> | undefined
+let cookingSent: (() => void)[] = []
+
+/** Зміни «Моїх варок», які ще не пішли на сервер. */
+export const cookingPending = (): boolean => cookingTimer !== undefined
+
+/**
+ * Зберегти «Мої варки». Локально — одразу, на сервер — коли перестали друкувати
+ * (поле коефіцієнта зберігається на кожну цифру, а профіль — один запит).
+ */
+export function saveCooking(cooking: Profile['cooking'], onSent?: () => void): boolean {
+  const prev = useDataStore.getState().profile
+  // профіль ще не завантажено — не затираємо цілі на сервері значеннями за замовчуванням
+  if (!prev) return false
+  if (onSent) cookingSent.push(onSent)
+  const profile: Profile = sanitizeProfile({ ...prev, cooking, updatedAt: Math.max(Date.now(), prev.updatedAt + 1) })
+  useDataStore.setState({ profile })
+  clearTimeout(cookingTimer)
+  cookingTimer = setTimeout(() => {
+    cookingTimer = undefined
+    const latest = useDataStore.getState().profile
+    if (!latest) return
+    void write({ kind: 'putProfile', key: PROFILE_KEY, profile: latest }, () => api.putProfile(latest), () => {})
+      .then((res) => {
+        if (res && !res.applied) useDataStore.setState({ profile: res.profile })
+        // на сервері (res) чи в черзі офлайн (null) — в обох випадках уже не загубиться
+        const done = cookingSent
+        cookingSent = []
+        done.forEach((f) => f())
+      })
+      .catch(() => {})
+  }, 800)
+  return true
 }
 
 // ─── Заміри тіла ─────────────────────────────────────────────────────────────
@@ -901,7 +939,11 @@ export function startAutoRefresh(): () => void {
 
     void loadDay(useUiStore.getState().selectedDate)
     // дані з сервера + ще не надіслані офлайн-зміни поверх
-    void guardedLoad(api.getProfile, ({ profile }) => useDataStore.setState({ profile: overlayProfile(profile, outbox) })).catch(() => {})
+    void guardedLoad(api.getProfile, ({ profile }) => {
+      // «Мої варки» ще чекають відправки (saveCooking) — свіжіше за те, що на сервері
+      if (cookingPending()) return
+      useDataStore.setState({ profile: overlayProfile(profile, outbox) })
+    }).catch(() => {})
     void guardedLoad(api.getFoods, ({ foods, usage }) =>
       useDataStore.setState({ foods: overlayFoods(foods, outbox), foodsLoaded: true, foodUsage: usage ?? {} }),
     ).catch(() => {})

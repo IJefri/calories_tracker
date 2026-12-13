@@ -1,23 +1,109 @@
-import { coefKey, findCoef, isDryGarnish, looksCooked, parseBatches, parseSaved, validCoef, type SavedBatch, type SavedCoef } from '@shared/cooked.js'
+import {
+  coefKey,
+  EMPTY_COOKING,
+  findCoef,
+  isDryGarnish,
+  looksCooked,
+  mergeCooking,
+  parseBatches,
+  parseSaved,
+  validCoef,
+  type Cooking,
+  type SavedBatch,
+  type SavedCoef,
+} from '@shared/cooked.js'
 import type { Nutrients } from '@shared/model.js'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { cookingPending, saveCooking, useDataStore } from '@/data/store'
 import { toDateKey } from '@/lib/date'
 
 export { coefKey, isDryGarnish, isGarnish, looksCooked } from '@shared/cooked.js'
 export type { SavedBatch, SavedCoef }
 
+/*
+ * «Мої варки» живуть у профілі на сервері — однакові на всіх пристроях.
+ * Раніше вони були лише в localStorage: ці записи один раз доливаємо в профіль (syncLocal),
+ * а поки профіль не завантажився (перший запуск офлайн), пишемо туди ж, як раніше.
+ */
 const KEY = 'coef:v2'
 const OLD_KEY = 'coef:v1'
+const BATCH_KEY = 'coef-batch:v1'
 
-/** Усі запам'ятовані коефіцієнти на цьому пристрої. */
-export function allCoefs(): Record<string, SavedCoef> {
+function readJson(key: string): unknown {
   try {
-    const raw = localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY) ?? '{}'
-    return parseSaved(JSON.parse(raw))
+    return JSON.parse(localStorage.getItem(key) ?? 'null')
   } catch {
-    return {}
+    return null
   }
 }
+
+function localCooking(): Cooking {
+  return {
+    coefs: parseSaved(readJson(KEY) ?? readJson(OLD_KEY)),
+    batches: parseBatches(readJson(BATCH_KEY)),
+  }
+}
+
+function writeLocal(cooking: Cooking) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(cooking.coefs))
+    localStorage.setItem(BATCH_KEY, JSON.stringify(cooking.batches))
+  } catch {
+    // сховище недоступне
+  }
+}
+
+function clearLocal() {
+  try {
+    localStorage.removeItem(KEY)
+    localStorage.removeItem(OLD_KEY)
+    localStorage.removeItem(BATCH_KEY)
+  } catch {
+    // сховище недоступне
+  }
+}
+
+/** Профіль із сервера (у старому знімку поля могло ще не бути). */
+const profileCooking = (): Cooking | null => {
+  const p = useDataStore.getState().profile
+  return p ? (p.cooking ?? EMPTY_COOKING) : null
+}
+
+function current(): Cooking {
+  return profileCooking() ?? localCooking()
+}
+
+function store(next: Cooking) {
+  if (!saveCooking(next)) writeLocal(next)
+  window.dispatchEvent(new Event(EVENT))
+}
+
+/**
+ * Записи з цього пристрою, яких ще немає в профілі (чи там старіші), доливаємо туди.
+ * Повторний виклик нічого не робить, тож перевіряємо щоразу, як змінюється профіль.
+ */
+function syncLocal() {
+  const server = profileCooking()
+  if (!server) return
+  const local = localCooking()
+  const missing = (x: Record<string, { date: string }>, y: Record<string, { date: string }>) =>
+    Object.entries(x).some(([k, v]) => !y[k] || v.date > (y[k]?.date ?? ''))
+  if (!Object.keys(local.coefs).length && !Object.keys(local.batches).length) return
+  if (missing(local.coefs, server.coefs) || missing(local.batches, server.batches)) {
+    // після відправки локальна копія вже не потрібна — інакше видалене на іншому пристрої повернулося б
+    saveCooking(mergeCooking(server, local), clearLocal)
+  } else if (!cookingPending()) clearLocal()
+}
+if (typeof window !== 'undefined') {
+  queueMicrotask(syncLocal)
+  useDataStore.subscribe((s, prev) => {
+    if (s.profile !== prev.profile) syncLocal()
+  })
+}
+
+/** Усі запам'ятовані коефіцієнти. */
+export const allCoefs = (): Record<string, SavedCoef> => current().coefs
+export const allBatches = (): Record<string, SavedBatch> => current().batches
 
 /** Коефіцієнт для цього продукту (чи того самого виду крупи), з датою, коли його задали. */
 export const findSavedCoef = (name: string): SavedCoef | null => findCoef(allCoefs(), name)
@@ -37,33 +123,18 @@ export interface CoefFood {
 export function saveCoef(name: string, coef: number, food?: CoefFood) {
   const key = coefKey(name)
   if (!key || !validCoef(coef)) return
-  const prev = allCoefs()
+  const now = current()
+  const prev = now.coefs[key]
   // продукт пам'ятаємо лише сухий: з цифрами готової страви коефіцієнт занизив би калорії
   const dry = food && isDryGarnish(name, food.per100.kcal) && !looksCooked(name, food.per100.kcal) ? food : undefined
-  const entry: SavedCoef = {
-    coef: Math.round(coef * 100) / 100,
-    date: toDateKey(),
-    name: name.trim(),
-    per100: dry?.per100 ?? prev[key]?.per100,
-    foodId: dry ? dry.foodId : prev[key]?.foodId,
-    shopUrl: dry ? dry.shopUrl : prev[key]?.shopUrl,
-  }
-  try {
-    localStorage.setItem(KEY, JSON.stringify({ ...prev, [key]: entry }))
-    changed()
-  } catch {
-    // сховище недоступне — коефіцієнт просто не запам'ятається
-  }
-}
-
-const BATCH_KEY = 'coef-batch:v1'
-
-export function allBatches(): Record<string, SavedBatch> {
-  try {
-    return parseBatches(JSON.parse(localStorage.getItem(BATCH_KEY) ?? '{}'))
-  } catch {
-    return {}
-  }
+  const entry: SavedCoef = { coef: Math.round(coef * 100) / 100, date: toDateKey(), name: name.trim() }
+  const per100 = dry?.per100 ?? prev?.per100
+  const foodId = dry ? dry.foodId : prev?.foodId
+  const shopUrl = dry ? dry.shopUrl : prev?.shopUrl
+  if (per100) entry.per100 = per100
+  if (foodId) entry.foodId = foodId
+  if (shopUrl) entry.shopUrl = shopUrl
+  store({ ...now, coefs: { ...now.coefs, [key]: entry } })
 }
 
 /** Остання варка цього продукту (чи того самого виду крупи) — щоб дозаповнити пізніше. */
@@ -73,15 +144,11 @@ export const findBatch = (name: string): SavedBatch | null => findCoef(allBatche
 export function saveBatch(name: string, dry: number | null, cooked: number | null) {
   const key = coefKey(name)
   if (!key) return
-  const all = allBatches()
-  if (dry === null && cooked === null) delete all[key]
-  else all[key] = { name: name.trim(), date: toDateKey(), dry, cooked }
-  try {
-    localStorage.setItem(BATCH_KEY, JSON.stringify(all))
-    changed()
-  } catch {
-    // сховище недоступне — варка не запам'ятається
-  }
+  const now = current()
+  const batches = { ...now.batches }
+  if (dry === null && cooked === null) delete batches[key]
+  else batches[key] = { name: name.trim(), date: toDateKey(), dry, cooked }
+  store({ ...now, batches })
 }
 
 /** «12.12» — коли задали коефіцієнт. */
@@ -90,24 +157,21 @@ export function coefDate(c: { date: string }): string {
   return m ? `${m[2]}.${m[1]}` : ''
 }
 
-/** Прибрати крупу з «Моїх варок»: і коефіцієнт, і недозаповнену варку. */
+/** Прибрати крупу з «Моїх варок»: і коефіцієнт, і недозаповнену варку (й тут, і в старому localStorage). */
 export function removeCooking(name: string) {
   const key = coefKey(name)
-  try {
-    const coefs = allCoefs()
-    const batches = allBatches()
+  const drop = (c: Cooking): Cooking => {
+    const coefs = { ...c.coefs }
+    const batches = { ...c.batches }
     delete coefs[key]
     delete batches[key]
-    localStorage.setItem(KEY, JSON.stringify(coefs))
-    localStorage.setItem(BATCH_KEY, JSON.stringify(batches))
-    changed()
-  } catch {
-    // сховище недоступне
+    return { coefs, batches }
   }
+  writeLocal(drop(localCooking()))
+  store(drop(current()))
 }
 
 const EVENT = 'cooking-change'
-const changed = () => window.dispatchEvent(new Event(EVENT))
 
 /** Одна крупа в «Моїх варках»: коефіцієнт і (можливо) недозаповнена варка. */
 export interface CookingItem {
@@ -119,9 +183,7 @@ export interface CookingItem {
   date: string
 }
 
-export function cookingList(): CookingItem[] {
-  const coefs = allCoefs()
-  const batches = allBatches()
+function listOf({ coefs, batches }: Cooking): CookingItem[] {
   const keys = [...new Set([...Object.keys(coefs), ...Object.keys(batches)])]
   return keys
     .map((key) => {
@@ -133,11 +195,12 @@ export function cookingList(): CookingItem[] {
     .sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name))
 }
 
-/** Список, що оновлюється після кожного збереження (і з інших вкладок). */
+/** Список, що оновлюється після кожного збереження і коли з сервера прийшов профіль. */
 export function useCookingList(): CookingItem[] {
-  const [list, setList] = useState(cookingList)
+  const profile = useDataStore((s) => s.profile)
+  const [tick, setTick] = useState(0)
   useEffect(() => {
-    const update = () => setList(cookingList())
+    const update = () => setTick((n) => n + 1)
     window.addEventListener(EVENT, update)
     window.addEventListener('storage', update)
     return () => {
@@ -145,5 +208,7 @@ export function useCookingList(): CookingItem[] {
       window.removeEventListener('storage', update)
     }
   }, [])
-  return list
+  // tick — щоб перечитати localStorage, поки профілю ще немає
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => listOf(current()), [profile, tick])
 }

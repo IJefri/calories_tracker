@@ -18,6 +18,7 @@ import {
 } from './model.js'
 import { round1, scale } from './nutrition.js'
 import { DEFAULT_WEEKEND_BOOST } from './goals.js'
+import { sanitizeCooking } from './cooked.js'
 
 /** @typedef {import('./model.js').Entry} Entry */
 /** @typedef {import('./model.js').Food} Food */
@@ -256,6 +257,7 @@ export function sanitizeProfile(input) {
     weekendBoost: isBlank(o.weekendBoost)
       ? DEFAULT_WEEKEND_BOOST
       : Math.round(num(o.weekendBoost, 'weekendBoost', LIMITS.weekendBoost.min, LIMITS.weekendBoost.max)),
+    cooking: sanitizeCooking(o.cooking),
     updatedAt: timestamp(o.updatedAt, 'updatedAt'),
   }
 }
@@ -289,5 +291,6 @@ export const DEFAULT_PROFILE = /** @type {Readonly<Profile>} */ ({
   goals: DEFAULT_GOALS,
   targetWeight: null,
   weekendBoost: DEFAULT_WEEKEND_BOOST,
+  cooking: { coefs: {}, batches: {} },
   updatedAt: 0,
 })
