@@ -60,7 +60,7 @@ function again(entry: Entry, onDone: () => void) {
   const { date, meal, name } = entry
   const draft: EntryDraft =
     entry.mode === 'weight' && entry.per100 && entry.grams !== null
-      ? { mode: 'weight', date, meal, name, grams: entry.grams, per100: entry.per100, portion: entry.portion ?? null, shopUrl: entry.shopUrl }
+      ? { mode: 'weight', date, meal, name, grams: entry.grams, per100: entry.per100, portion: entry.portion ?? null, shopUrl: entry.shopUrl, imageUrl: entry.imageUrl }
       : { mode: 'quick', date, meal, name, kcal: entry.kcal, protein: entry.protein, fat: entry.fat, carbs: entry.carbs }
   void addEntry(draft).catch(() => {}) // помилку покаже тост
   useUiStore.getState().showToast(`Додано ще раз «${entry.name}»`, { tone: 'info' })

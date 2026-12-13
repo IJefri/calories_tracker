@@ -5,6 +5,7 @@
  */
 import {
   CATALOG_CODE_RE,
+  CATALOG_IMAGE_RE,
   CATALOG_SOURCES,
   canonicalEan,
   DATE_RE,
@@ -113,6 +114,9 @@ export function sanitizePer100(input) {
 /** Посилання на товар — лише знайомого вигляду; чуже чи зіпсоване просто відкидаємо. @param {unknown} v */
 const shopLink = (v) => (typeof v === 'string' && SHOP_URL_RE.test(v) ? { shopUrl: v } : {})
 
+/** Фото товару — лише з CDN каталогів; інше відкидаємо. @param {unknown} v */
+const catalogImage = (v) => (typeof v === 'string' && CATALOG_IMAGE_RE.test(v) ? { imageUrl: v } : {})
+
 /**
  * Повний запис щоденника. Для режиму `weight` підсумок завжди
  * перераховується з `per100` і `grams` — підсумку від клієнта не довіряємо.
@@ -144,6 +148,7 @@ export function sanitizeEntry(input) {
       ...scale(per100, grams),
       ...(portion ? { portion } : {}),
       ...shopLink(o.shopUrl),
+      ...catalogImage(o.imageUrl),
     }
   }
 

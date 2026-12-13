@@ -435,6 +435,8 @@ export type EntryDraft =
       portion?: EntryPortion | null
       /** Сторінка товару в Сільпо, якщо запис із каталогу */
       shopUrl?: string | undefined
+      /** Фото товару з каталогу — показуємо в щоденнику замість значка магазину */
+      imageUrl?: string | null | undefined
     }
   | {
       mode: 'quick'

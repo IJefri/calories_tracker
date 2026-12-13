@@ -63,7 +63,7 @@ export function ReviewList({
         ? []
         : [
             {
-              draft: { mode: 'weight' as const, date, meal, name: option.name, grams, per100: option.per100, shopUrl: option.shopUrl },
+              draft: { mode: 'weight' as const, date, meal, name: option.name, grams, per100: option.per100, shopUrl: option.shopUrl, imageUrl: option.imageUrl },
               foodId: option.foodId,
             },
           ],

@@ -27,6 +27,7 @@
  *   per100: Nutrients | null,
  *   portion?: EntryPortion,
  *   shopUrl?: string,
+ *   imageUrl?: string, // фото товару з CDN каталогу (запис із пошуку)
  *   createdAt: number,
  *   updatedAt: number,
  * }} Entry

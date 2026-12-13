@@ -95,3 +95,13 @@ test('weight: порція запису («2 штуки») — зберігає�
   const quick = sanitizeEntry({ ...base, mode: 'quick', kcal: 100, protein: 5, portion: { unit: 'piece', count: 2 } })
   assert.equal('portion' in quick, false)
 })
+
+test('weight: фото товару лише з CDN каталогу, переживає редагування', () => {
+  const draft = { ...base, mode: 'weight', name: 'Сир', grams: 100, per100: { kcal: 120 } }
+  const img = 'https://images.silpo.ua/products/300x300/webp/abc.png'
+  const e = sanitizeEntry({ ...draft, imageUrl: img })
+  assert.equal(e.imageUrl, img)
+  assert.equal(sanitizeEntry({ ...e, grams: 200, updatedAt: 2 }).imageUrl, img)
+  assert.equal('imageUrl' in sanitizeEntry({ ...draft, imageUrl: 'https://evil.example/x.png' }), false)
+  assert.equal('imageUrl' in sanitizeEntry({ ...draft, imageUrl: null }), false)
+})

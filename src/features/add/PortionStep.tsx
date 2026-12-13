@@ -81,7 +81,7 @@ export function PortionStep({ item, meal, onDone, onEditFood }: PortionStepProps
     e.preventDefault()
     if (!valid) return
     void addEntry(
-      { mode: 'weight', date, meal, name: item.name, grams: g, per100: p, portion: pickedPortion ? picked : null, shopUrl: item.shopUrl },
+      { mode: 'weight', date, meal, name: item.name, grams: g, per100: p, portion: pickedPortion ? picked : null, shopUrl: item.shopUrl, imageUrl: item.imageUrl },
       { foodId: item.id },
     ).catch(() => {})
     // Вагу запам'ятовуємо як типову — наступного разу підставиться сама.

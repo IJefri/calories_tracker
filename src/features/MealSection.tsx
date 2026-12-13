@@ -98,7 +98,7 @@ export function MealSection({ meal, entries }: MealSectionProps) {
         <AnimatePresence initial={false}>
           {entries.map((e) => (
             // місце під значок — у всіх рядків картки, щоб калорії лишалися в одному стовпчику
-            <EntryRow key={e.id} entry={e} linkSlot={entries.some((x) => x.shopUrl)} />
+            <EntryRow key={e.id} entry={e} linkSlot={entries.some((x) => x.shopUrl || x.imageUrl)} />
           ))}
         </AnimatePresence>
       </ul>
@@ -194,15 +194,53 @@ function EntryRow({ entry, linkSlot }: { entry: Entry; linkSlot: boolean }) {
               onClick={(ev) => {
                 if (dragged.current) ev.preventDefault() // це був свайп, а не тап
               }}
-              className="flex size-9 shrink-0 items-center justify-center rounded-xl transition-colors active:bg-white/[0.08]"
+              className="relative flex size-11 shrink-0 items-center justify-center rounded-xl transition-transform active:scale-95"
             >
-              <img src={shopOf(entry.shopUrl).icon} alt="" draggable={false} className="size-5 rounded-md" />
+              <EntryThumb imageUrl={entry.imageUrl} shopIcon={shopOf(entry.shopUrl).icon} />
             </a>
+          ) : entry.imageUrl ? (
+            <span className="relative flex size-11 shrink-0 items-center justify-center">
+              <EntryThumb imageUrl={entry.imageUrl} />
+            </span>
           ) : (
-            <span aria-hidden className="size-9 shrink-0" />
+            <span aria-hidden className="size-11 shrink-0" />
           ))}
       </motion.div>
     </motion.li>
+  )
+}
+
+/**
+ * Фото товару в рядку щоденника; маленький значок магазину в кутку лишається підказкою, куди веде тап.
+ * Немає фото або воно не завантажилось — просто значок магазину, як раніше.
+ */
+function EntryThumb({ imageUrl, shopIcon }: { imageUrl?: string | undefined; shopIcon?: string | undefined }) {
+  const [broken, setBroken] = useState(false)
+  if (!imageUrl || broken) {
+    return shopIcon ? <img src={shopIcon} alt="" draggable={false} className="size-5 rounded-md" /> : null
+  }
+  return (
+    <>
+      <img
+        src={imageUrl}
+        alt=""
+        draggable={false}
+        loading="lazy"
+        decoding="async"
+        width={40}
+        height={40}
+        onError={() => setBroken(true)}
+        className="size-10 rounded-lg bg-white object-contain p-0.5"
+      />
+      {shopIcon && (
+        <img
+          src={shopIcon}
+          alt=""
+          draggable={false}
+          className="absolute -right-0.5 -bottom-0.5 size-4 rounded-[5px] ring-2 ring-[var(--bg-main)]"
+        />
+      )}
+    </>
   )
 }
 

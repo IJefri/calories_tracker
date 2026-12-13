@@ -18,6 +18,7 @@ export interface Option {
   per100: Nutrients
   foodId?: string
   shopUrl?: string | undefined
+  imageUrl?: string | null | undefined
   /** сторінка, де можна перевірити цифри */
   link?: string | undefined
 }
@@ -69,5 +70,6 @@ export const toOption = (f: FoodItem): Option => ({
   per100: f.per100,
   foodId: f.id,
   shopUrl: f.shopUrl,
+  imageUrl: f.imageUrl,
   link: f.shopUrl ?? (f.source === 'off' && f.offCode ? `https://world.openfoodfacts.org/product/${f.offCode}` : undefined),
 })
